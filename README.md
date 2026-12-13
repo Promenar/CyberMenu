@@ -52,10 +52,10 @@ foreach ($group in $featureGroups) {
 | **F4** | Open or close MandyMenu. |
 | **Q / E**, **↑ / ↓**, **← / →** | Switch tabs, select rows, and change values. |
 | **Enter**, **Esc**, mouse | Run or open the selected action, go back or close, and navigate with clicks or the wheel. |
-| **K** | Record or clear a shortcut on the selected action. Individual vehicles, items, and saved appearances can have their own bindings. |
+| **K** | Record or clear a shortcut on the selected action. Single keys and existing combinations are supported. Select the key field to record arrows, Enter, Esc, or Tab. Individual vehicles, items, and saved appearances can have their own bindings. |
 | **F3** | Default auto-drive shortcut when available. Use **K** to change it if the host already uses F3. |
 | **F2**, **F11**, **F12** | Bind these in the menu if available. The local test setup uses them for Heal and repair, No-clip, and Teleport to waypoint, respectively. |
-| **Windows Documents → `MandyMenu`** | Default data directory. Set `VICTORY_SPAWN_DATA` to select another directory. `menu-v3.txt` stores preferences, `menu-hotkeys-v1.txt` stores bindings, and `mandymenu.log` records startup and action results. |
+| **Windows Documents → `MandyMenu`** | Default data directory. Set `VICTORY_SPAWN_DATA` to select another directory. `menu-v3.txt` stores preferences, `menu-hotkeys-v2.txt` stores bindings and reads an existing `menu-hotkeys-v1.txt` on first use, and `mandymenu.log` records startup and action results. |
 | `previews/` | Optional catalog preview cache inside the data directory. Catalogs also work with text, metadata, and a placeholder for missing previews. |
 
 ## Verified in game

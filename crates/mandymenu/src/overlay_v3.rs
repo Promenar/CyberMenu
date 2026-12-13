@@ -77,6 +77,7 @@ pub(crate) struct Editor {
     pub previous: String,
     pub draft: String,
     pub draft_is_key: bool,
+    pub draft_active: bool,
     pub message: String,
     pub buttons: [(String, bool); 3],
     pub focus: usize,
@@ -101,6 +102,7 @@ pub(crate) enum Target {
     Language,
     Breadcrumb(usize),
     Configure(usize),
+    BindingDraft,
     BindingButton(usize),
     Close,
     Back,
@@ -407,6 +409,10 @@ impl Layout {
         let y = (self.start + self.foot) / 2 + 36;
         rect(496, y, 684, y + 36)
     }
+    fn binding_draft(self) -> RECT {
+        let y = self.height / 2;
+        rect(372, y - 52, 808, y + 4)
+    }
     fn button(self, i: usize) -> RECT {
         let x = [668, 372, 520][i];
         let y = self.height / 2 + 78;
@@ -479,6 +485,9 @@ fn target(frame: &Frame, x: i32, y: i32) -> Option<Target> {
         return None;
     }
     if let Some(editor) = &frame.editor {
+        if hit(l.binding_draft()) {
+            return Some(Target::BindingDraft);
+        }
         return (0..3).find(|&i| editor.buttons[i].1 && hit(l.button(i))).map(Target::BindingButton);
     }
     if let Some((_, values)) = &frame.picker {
@@ -1556,11 +1565,12 @@ unsafe fn draw(dc: HDC, frame: &Frame, switches: &[(String, u8)]) {
             if let Some(e) = &frame.editor {
                 text(dc, bold, &e.title, rect(372, y - 126, 808, y - 92), TEXT, sl);
                 text(dc, small, &e.previous, rect(372, y - 89, 808, y - 62), LABEL, sl);
-                rounded(dc, rect(372, y - 52, 808, y + 4), BORDER, BG, 10);
+                let draft = l.binding_draft();
+                rounded(dc, draft, if e.draft_active { CYAN } else { BORDER }, BG, 10);
                 center(
                     bold,
                     &e.draft,
-                    rect(372, y - 52, 808, y + 4),
+                    draft,
                     if e.draft_is_key { CYAN } else { MUTED },
                 );
                 text(
@@ -1698,10 +1708,12 @@ mod tests {
                 previous: "".into(),
                 draft: "".into(),
                 draft_is_key: false,
+                draft_active: false,
                 message: "".into(),
                 buttons: [("保存".into(), false), ("清除".into(), true), ("取消".into(), true)],
                 focus: 2,
             });
+            assert_eq!(at(&frame, l.binding_draft()), Some(Target::BindingDraft));
             assert_eq!(at(&frame, l.button(0)), None);
             assert_eq!(at(&frame, l.button(2)), Some(Target::BindingButton(2)));
             assert_eq!(at(&frame, l.tab(2)), None);

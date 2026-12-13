@@ -239,8 +239,7 @@ impl Menu {
     pub fn load(models: &[String]) -> Self {
         let prefs = path().and_then(|path| std::fs::read_to_string(path).ok())
             .map_or_else(Preferences::default, |text| Preferences::decode(&text));
-        let bindings = path().and_then(|path| std::fs::read_to_string(path.with_file_name(hotkeys::FILE)).ok())
-            .map_or_else(|| Bindings::decode(""), |text| Bindings::decode(&text));
+        let bindings = path().map_or_else(|| Bindings::decode(""), |path| read_bindings(&path));
         let settings = Self::requested_settings(prefs);
         Self {
             prefs, applied: Switches::default(), revision: 1, focused: false, changed: false,
@@ -684,17 +683,60 @@ fn list(state: &State) -> Lists<'_> {
         places: &state.places, categories: &state.categories, outfits: &state.outfits }
 }
 
+fn read_bindings(settings: &std::path::Path) -> Bindings {
+    match std::fs::read_to_string(settings.with_file_name(hotkeys::FILE)) {
+        Ok(text) => Bindings::decode(&text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let text = std::fs::read_to_string(settings.with_file_name(hotkeys::LEGACY_FILE));
+            Bindings::decode_legacy(text.as_deref().unwrap_or(""))
+        }
+        Err(_) => Bindings::decode(""),
+    }
+}
+
+const BINDING_SAVE: usize = 0;
+const BINDING_CLEAR: usize = 1;
+const BINDING_CANCEL: usize = 2;
+const BINDING_DRAFT: usize = 3;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum KeyRecording {
+    Idle,
+    WaitForRelease,
+    Recording,
+}
+
 #[derive(Clone, Copy)]
 struct BindingEdit {
     index: usize,
     draft: Option<Chord>,
     error: Option<(&'static str, &'static str)>,
     focus: usize,
+    recording: KeyRecording,
+}
+
+impl BindingEdit {
+    fn record(&mut self, key: Chord) {
+        if key.valid() {
+            self.recording = KeyRecording::Idle;
+            self.draft = Some(key);
+            self.focus = BINDING_SAVE;
+            self.error = None;
+        } else {
+            self.error = Some(if key.key == 0x73 {
+                ("F4 用于打开和关闭 MandyMenu。", "F4 opens and closes MandyMenu.")
+            } else {
+                ("此按键组合不可绑定。", "This key combination cannot be bound.")
+            });
+        }
+    }
 }
 
 fn edit_binding(menu: &mut Menu, index: usize) {
     menu.keys.stop_repeat();
-    menu.binding = Some(BindingEdit { index, draft: None, error: None, focus: 2 });
+    menu.binding = Some(BindingEdit {
+        index, draft: None, error: None, focus: BINDING_CANCEL, recording: KeyRecording::Idle,
+    });
     menu.hotkey_edges.reset();
     crate::overlay::set_binding_capture(true);
     menu.revise();
@@ -710,94 +752,100 @@ fn close_binding(menu: &mut Menu) {
 }
 
 fn binding_input(menu: &mut Menu, pressed: Option<Chord>, hit: Option<Target>, cmd: Option<Command>) {
-    let Some(edit) = menu.binding.as_mut() else { return };
-    if hit.is_none()
-        && matches!(cmd, Some(Command::Left | Command::Right | Command::Up | Command::Down | Command::Tab))
-    {
-        menu.keys.stop_repeat();
-        let step = if matches!(cmd, Some(Command::Left | Command::Up))
-            || cmd == Some(Command::Tab) && key_down(0x10)
-        {
-            2
-        } else {
-            1
-        };
-        for _ in 0..3 {
-            edit.focus = (edit.focus + step) % 3;
-            if edit.focus == 2
-                || edit.focus == 0 && edit.draft.is_some()
-                || edit.focus == 1 && menu.bindings.get(edit.index).is_some()
-            {
-                break;
-            }
-        }
-        return;
-    }
-    let hit = match cmd {
-        Some(Command::Back) => Some(Target::BindingButton(2)),
-        _ if hit == Some(Target::Back) => Some(Target::BindingButton(2)),
-        Some(Command::Confirm) => Some(Target::BindingButton(edit.focus)),
-        _ => hit,
-    };
     let Some(mut edit) = menu.binding else { return };
-    let button = match (hit, pressed.filter(|key| key.plain()).map(|key| key.key)) {
-        (Some(Target::BindingButton(index)), _) => Some(index),
-        (_, Some(0x0d)) => Some(edit.focus),
-        (_, Some(0x1b)) => Some(2),
-        (_, Some(0x09)) => {
-            edit.focus = (edit.focus + 1) % 3;
-            None
-        }
-        (_, _) => {
-            if let Some(key) = pressed {
-                edit.error = None;
-                if key.valid() {
-                    edit.draft = Some(key);
-                    edit.focus = 0;
-                } else {
-                    edit.draft = None;
-                    edit.focus = 2;
-                    edit.error = Some(if key.reserved() {
-                        ("这个按键由菜单或系统保留。", "This key is reserved by the menu or system.")
-                    } else {
-                        (
-                            "请使用功能键，或修饰键加字母、数字。",
-                            "Use a function key or add modifiers to a letter or digit.",
-                        )
-                    });
-                }
-            }
-            None
-        }
-    };
-    if button == Some(2) {
+    if matches!(hit, Some(Target::Back | Target::BindingButton(BINDING_CANCEL))) {
         close_binding(menu);
         return;
     }
-    let chord = match button {
-        Some(0) => edit.draft.map(Some),
-        Some(1) if menu.bindings.get(edit.index).is_some() => Some(None),
-        _ => None,
-    };
-    if let Some(chord) = chord {
-        let saved = path().is_some_and(|path| {
-            menu.bindings
-                .save(&path.with_file_name(hotkeys::FILE), edit.index, chord)
-                .inspect_err(|error| tracing::warn!(%error, "mandymenu: shortcut save failed"))
-                .is_ok()
-        });
-        if saved {
-
-            let (cn, english) = if chord.is_some() {
-                ("快捷键已保存", "Shortcut saved")
-            } else {
-                ("快捷键已清除", "Shortcut cleared")
-            };
-            menu.notice(cn,english);
+    if hit == Some(Target::BindingDraft)
+        || (edit.recording == KeyRecording::Idle && cmd == Some(Command::Confirm) && edit.focus == BINDING_DRAFT)
+    {
+        menu.keys.stop_repeat();
+        menu.hotkey_edges.cancel_modifier();
+        edit.recording = if menu.hotkey_edges.keys_held() {
+            KeyRecording::WaitForRelease
+        } else {
+            KeyRecording::Recording
+        };
+        edit.focus = BINDING_DRAFT;
+        edit.error = None;
+    } else if edit.recording != KeyRecording::Idle {
+        menu.keys.stop_repeat();
+        match edit.recording {
+            KeyRecording::WaitForRelease if !menu.hotkey_edges.keys_held() => {
+                edit.recording = KeyRecording::Recording;
+            }
+            KeyRecording::Recording => {
+                if let Some(key) = pressed {
+                    edit.record(key);
+                }
+            }
+            _ => {}
+        }
+    } else if let Some(key) = pressed.filter(|key| (0x60..=0x6f).contains(&key.key))
+        && hit.is_none()
+    {
+        menu.keys.stop_repeat();
+        edit.record(key);
+    } else {
+        let button = match (hit, cmd) {
+            (Some(Target::BindingButton(index)), _) => Some(index),
+            (_, Some(Command::Back)) => Some(BINDING_CANCEL),
+            (_, Some(Command::Confirm)) => Some(edit.focus),
+            (_, Some(Command::Left | Command::Right | Command::Up | Command::Down | Command::Tab)) => {
+                menu.keys.stop_repeat();
+                let order = [BINDING_DRAFT, BINDING_CLEAR, BINDING_CANCEL, BINDING_SAVE];
+                let position = order.iter().position(|&i| i == edit.focus).unwrap_or(0);
+                let previous = matches!(cmd, Some(Command::Left | Command::Up))
+                    || cmd == Some(Command::Tab) && key_down(0x10);
+                let step = if previous { order.len() - 1 } else { 1 };
+                let available = |index| match index {
+                    BINDING_SAVE => edit.draft.is_some(),
+                    BINDING_CLEAR => menu.bindings.get(edit.index).is_some(),
+                    _ => true,
+                };
+                if let Some(index) = (1..=order.len())
+                    .map(|offset| order[(position + step * offset) % order.len()])
+                    .find(|&index| available(index))
+                {
+                    edit.focus = index;
+                }
+                None
+            }
+            _ => {
+                if let Some(key) = pressed {
+                    edit.record(key);
+                }
+                None
+            }
+        };
+        if button == Some(BINDING_CANCEL) {
             close_binding(menu);
             return;
         }
-        edit.error = Some(("保存失败，请重试。", "Could not save. Please retry."));
+        let chord = match button {
+            Some(BINDING_SAVE) => edit.draft.map(Some),
+            Some(BINDING_CLEAR) if menu.bindings.get(edit.index).is_some() => Some(None),
+            _ => None,
+        };
+        if let Some(chord) = chord {
+            let saved = path().is_some_and(|path| {
+                menu.bindings.save(&path.with_file_name(hotkeys::FILE), edit.index, chord)
+                    .inspect_err(|error| tracing::warn!(%error, "mandymenu: shortcut save failed"))
+                    .is_ok()
+            });
+            if saved {
+                let (cn, english) = if chord.is_some() {
+                    ("快捷键已保存", "Shortcut saved")
+                } else {
+                    ("快捷键已清除", "Shortcut cleared")
+                };
+                menu.notice(cn, english);
+                close_binding(menu);
+                return;
+            }
+            edit.error = Some(("保存失败，请重试。", "Could not save. Please retry."));
+        }
     }
     menu.binding = Some(edit);
 }
@@ -808,8 +856,13 @@ pub(super) fn input(state: &mut State, base: usize, focused: bool) -> Option<Cho
     if busy {
         state.open = false;
     }
+    let was_open = state.open;
+    let chords = state.v3.hotkey_edges.poll_state(|vk| if active { key_state(vk) } else { 0 });
     let cmd = state.v3.keys.poll(active, std::time::Instant::now(), key_down);
-    let result = read_input(state, base, active, cmd);
+    let result = read_input(state, base, active, cmd, chords);
+    if state.open != was_open {
+        state.v3.hotkey_edges.cancel_modifier();
+    }
     if active {
         crate::overlay::publish_bindings(state.v3.bindings.packed());
     }
@@ -817,7 +870,10 @@ pub(super) fn input(state: &mut State, base: usize, focused: bool) -> Option<Cho
     result
 }
 
-fn read_input(state: &mut State, base: usize, focused: bool, cmd: Option<Command>) -> Option<Choice> {
+fn read_input(
+    state: &mut State, base: usize, focused: bool, cmd: Option<Command>,
+    mut chords: impl Iterator<Item = Chord>,
+) -> Option<Choice> {
     if state.v3.focused != focused {
         state.v3.revise();
         if focused && state.open && matches!(state.v3.nav.view, View::Extra(ExtraPage::NamedWeapons, _)) {
@@ -844,7 +900,6 @@ fn read_input(state: &mut State, base: usize, focused: bool, cmd: Option<Command
     if state.v3.toast_until.is_some_and(|until| until <= std::time::Instant::now()) {
         state.v3.toast_until = None;
     }
-    let mut chords = state.v3.hotkey_edges.poll(key_down);
     if state.v3.binding_release {
         if state.v3.hotkey_edges.keys_held() {
             return None;
@@ -889,6 +944,7 @@ fn read_input(state: &mut State, base: usize, focused: bool, cmd: Option<Command
         return None;
     }
     let hit = pointer.filter(|p| p.click).map(|p| p.target);
+    let mut chords = chords.filter(|key| key.legacy_sample());
     if gallery::edit_consumes(&mut state.v3, hit) {
         gallery::modal_input(&mut state.v3, chords, cmd, hit);
         return None;
@@ -1207,9 +1263,13 @@ fn back_page(nav: &mut Navigation, stack: &mut Vec<(Screen, usize)>) -> bool {
     }
 }
 
-fn key_down(vk: i32) -> bool {
+fn key_state(vk: i32) -> i16 {
     // SAFETY: 调用只查询当前桌面的按键状态。
-    (unsafe { GetAsyncKeyState(vk) }) < 0
+    unsafe { GetAsyncKeyState(vk) }
+}
+
+fn key_down(vk: i32) -> bool {
+    key_state(vk) < 0
 }
 
 fn can_confirm_cash(revision: u64, painted: Option<u64>, foreground: bool) -> bool {
@@ -2283,21 +2343,31 @@ fn render_editor(state: &State, edit: BindingEdit) -> crate::overlay::Editor {
     let owner = edit.draft.and_then(|chord| menu.bindings.find(chord)).filter(|&owner| owner != edit.index);
     let message = if let Some((zh, en)) = edit.error {
         menu.tr(zh, en).into()
+    } else if edit.recording != KeyRecording::Idle {
+        menu.tr("现在可录入 Enter、Esc、Tab 和方向键。", "Enter, Esc, Tab and arrow keys are now recordable.").into()
     } else if let Some(owner) = owner {
         let name = shortcuts::label(state, owner);
         if menu.prefs.english { format!("Already bound to {name}.") } else { format!("当前用于「{name}」。") }
+    } else if edit.draft.is_some() {
+        menu.tr("仅检查 MandyMenu 内重复绑定。菜单关闭时触发。", "Only MandyMenu duplicates are checked. Active when the menu is closed.").into()
     } else {
-        menu.tr("可用功能键或组合键。菜单关闭时触发。", "Use a function key or a key combination. Active when the menu is closed.").into()
+        menu.tr("点击按键框可录入 Enter、Esc、Tab 和方向键。", "Select the key field to record Enter, Esc, Tab or the arrow keys.").into()
     };
     let save = if owner.is_some() { menu.tr("替换并保存", "Replace & save") } else { menu.tr("保存", "Save") };
     crate::overlay::Editor {
         title: format!("{} · {}", menu.tr("设置快捷键", "Set shortcut"), shortcuts::label(state, edit.index)),
         previous: format!("{} · {}", menu.tr("当前绑定", "Current shortcut"),
             old.map_or_else(|| menu.tr("未设置", "Unassigned").into(), |key| key.to_string())),
-        draft: edit.draft.map_or_else(|| menu.tr("按下新的快捷键", "Press a new shortcut").into(), |key| key.to_string()),
-        draft_is_key: edit.draft.is_some(),
+        draft: if edit.recording != KeyRecording::Idle {
+            menu.tr("请按一次要绑定的键", "Press the key to bind").into()
+        } else {
+            edit.draft.map_or_else(|| menu.tr("按键或点击录入", "Press a key or select to record").into(), |key| key.to_string())
+        },
+        draft_is_key: edit.draft.is_some() && edit.recording == KeyRecording::Idle,
+        draft_active: edit.focus == BINDING_DRAFT || edit.recording != KeyRecording::Idle,
         message,
-        buttons: [(save.into(), edit.draft.is_some()), (menu.tr("清除绑定", "Clear shortcut").into(), old.is_some()),
+        buttons: [(save.into(), edit.draft.is_some() && edit.recording == KeyRecording::Idle),
+            (menu.tr("清除绑定", "Clear shortcut").into(), old.is_some() && edit.recording == KeyRecording::Idle),
             (menu.tr("取消", "Cancel").into(), true)],
         focus: edit.focus,
     }
@@ -2991,7 +3061,7 @@ mod v34_layout_tests {
         assert_eq!(filtered.total, 1);
         assert!(filtered.catalog.unwrap().searching);
         assert_eq!(filtered.rows[0].value, "EMERUS");
-        assert!(read_input(&mut st, 0, true, Some(Command::Confirm)).is_none());
+        assert!(read_input(&mut st, 0, true, Some(Command::Confirm), std::iter::empty()).is_none());
         assert!(!render(&st).unwrap().catalog.unwrap().searching);
         assert_eq!(gallery_confirm(&mut st, false, true), Some(Choice::Spawn(0)));
         assert_eq!(click(&mut st, Target::Configure(0)), None);
@@ -3168,7 +3238,7 @@ mod v34_layout_tests {
         npc::aim_input(&mut st,0,Some(Back));
         assert!(st.v3.npc.aim.is_none());
         st.v3.npc.aim=Some(npc::Aim::default());
-        read_input(&mut st,0,false,None);
+        read_input(&mut st, 0, false, None, std::iter::empty());
         assert!(st.v3.npc.aim.is_none());
     }
 
@@ -3330,12 +3400,11 @@ mod v34_layout_tests {
     }
 
     #[test]
-    fn v1_editor_is_modal_and_shortcuts_are_packed_without_changing_them() {
+    fn v2_editor_is_modal_and_single_shortcuts_stay_local() {
         let mut st = ui_state(2);
         st.stack[0].1 = 4;
         let keys = st.v3.bindings.packed();
-        assert_eq!(keys[0], (1u64<<49)|(1<<50)|(1<<58)|(1<<59));
-        assert!(keys[1..].iter().all(|&v|v==0));
+        assert_eq!(keys, [0; 8]);
         send_key(&mut st, Command::Bind);
         let menu = &mut st.v3;
         binding_input(menu, menu.bindings.get(0), None, None);
@@ -3350,6 +3419,70 @@ mod v34_layout_tests {
         click(&mut st, Target::Key(4));
         assert_eq!(st.v3.binding.unwrap().index, 11);
         close_binding(&mut st.v3);
+    }
+
+    #[test]
+    fn v2_capture_can_record_navigation_and_keep_modal_controls() {
+        let mut st = ui_state(0);
+        let keys = Bindings::decode("heal=VK1B\nwaypoint=VK26\nauto_drive=VK0D\n");
+        for (slot, command) in [(0, Command::Back), (9, Command::Up), (11, Command::Confirm)] {
+            edit_binding(&mut st.v3, 0);
+            binding_input(&mut st.v3, None, Some(Target::BindingDraft), None);
+            let captured = ui_snap(&st, 1080, "single-v2-recording").editor.unwrap();
+            assert!(captured.draft_active && !captured.buttons[BINDING_SAVE].1);
+            let key = keys.get(slot).unwrap();
+            binding_input(&mut st.v3, Some(key), None, Some(command));
+            let edit = st.v3.binding.unwrap();
+            assert_eq!(edit.draft, Some(key));
+            assert_eq!(edit.focus, BINDING_SAVE);
+            assert!(edit.recording == KeyRecording::Idle);
+            if command == Command::Up {
+                assert!(ui_snap(&st, 720, "single-v2-arrow").editor.unwrap().draft_is_key);
+            }
+            binding_input(&mut st.v3, None, None, Some(Command::Back));
+            assert!(st.v3.binding.is_none());
+        }
+    }
+
+    #[test]
+    fn v2_recording_requires_release_when_started_via_keyboard() {
+        let mut st = ui_state(0);
+        edit_binding(&mut st.v3, 0);
+        st.v3.binding.as_mut().unwrap().focus = BINDING_DRAFT;
+        assert_eq!(st.v3.hotkey_edges.poll(|vk| vk == 0x0d).count(), 0);
+        binding_input(&mut st.v3, None, None, Some(Command::Confirm));
+        assert!(st.v3.binding.unwrap().recording == KeyRecording::WaitForRelease);
+        binding_input(&mut st.v3, None, None, None);
+        assert!(st.v3.binding.unwrap().recording == KeyRecording::WaitForRelease);
+        assert_eq!(st.v3.hotkey_edges.poll(|_| false).count(), 0);
+        binding_input(&mut st.v3, None, None, None);
+        assert!(st.v3.binding.unwrap().recording == KeyRecording::Recording);
+        let key = st.v3.hotkey_edges.poll(|vk| vk == 0x09).next().unwrap();
+        binding_input(&mut st.v3, Some(key), None, Some(Command::Tab));
+        assert_eq!(st.v3.binding.unwrap().draft, Some(key));
+        binding_input(&mut st.v3, None, Some(Target::BindingButton(BINDING_CANCEL)), None);
+        assert!(st.v3.binding.is_none());
+    }
+
+    #[test]
+    fn v2_binding_files_keep_the_v1_fallback_and_rollback() {
+        let scratch = std::env::temp_dir().join(format!("mandy-bindings-v2-{}", std::process::id()));
+        std::fs::create_dir(&scratch).unwrap();
+        let prefs = scratch.join("menu-v3.txt");
+        let old = scratch.join(hotkeys::LEGACY_FILE);
+        let new = scratch.join(hotkeys::FILE);
+        let legacy = "heal=F2\nwaypoint=Ctrl+J\nclear_wanted=G\n";
+        std::fs::write(&old, legacy).unwrap();
+        let mut bindings = read_bindings(&prefs);
+        assert_eq!(bindings.get(0).unwrap().key, 0x71);
+        assert_eq!(bindings.get(2), None);
+        let replacement = Bindings::decode("heal=VKBA\n").get(0).unwrap();
+        bindings.save(&new, 0, Some(replacement)).unwrap();
+        assert_eq!(read_bindings(&prefs).get(0), Some(replacement));
+        assert_eq!(std::fs::read_to_string(&old).unwrap(), legacy);
+        std::fs::remove_file(new).unwrap();
+        std::fs::remove_file(old).unwrap();
+        std::fs::remove_dir(scratch).unwrap();
     }
 
     #[test]

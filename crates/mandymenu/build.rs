@@ -5,6 +5,7 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         cc::Build::new().cpp(true).static_crt(true).flag("/utf-8").file("src/gameplay_v32.cpp")
             .file("src/catalog_v341.cpp")
+            .file("src/police_hud_hdr.cpp")
             .compile("mandymenu_gameplay_v32");
         for ordinal in [100, 101, 102, 103, 104, 108] {
             println!("cargo:rustc-cdylib-link-arg=/EXPORT:XInputOrdinal{ordinal}=mandymenu_xinput_{ordinal},@{ordinal},NONAME");
@@ -20,6 +21,8 @@ fn main() {
     println!("cargo:rerun-if-changed=src/gameplay_scene_v22.hpp");
     println!("cargo:rerun-if-changed=src/gameplay_police_v24.hpp");
     println!("cargo:rerun-if-changed=src/gameplay_police_crews_v261.hpp");
+    println!("cargo:rerun-if-changed=src/gameplay_police_dismiss_v11.hpp");
+    println!("cargo:rerun-if-changed=src/police_hud_hdr.cpp");
     println!("cargo:rerun-if-changed=src/gameplay_explosion.hpp");
     println!("cargo:rerun-if-changed=src/gameplay_checkpoint.hpp");
     println!("cargo:rerun-if-changed=src/gameplay_player_wanted.hpp");

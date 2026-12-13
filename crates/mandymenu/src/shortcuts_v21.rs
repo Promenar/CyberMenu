@@ -5,6 +5,7 @@ use Entry::{Action as A, Existing as E, Npc as N, Scene as C, Setting as S};
 const FIXED: &[(&str, Entry)] = &[
     ("police_support", Entry::PoliceSupport),
     ("police_withdraw", Entry::PoliceWithdraw),
+    ("police_dismiss", Entry::PoliceDismiss),
     ("explode_player", Entry::PlayerAction(task_actions::Op::Explosion)),
     ("skip_checkpoint", Entry::PlayerAction(task_actions::Op::Skip)),
     ("never_wanted", E(Choice::NeverWanted)),

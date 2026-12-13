@@ -44,6 +44,9 @@ enum Entry {
     PoliceWithdraw,
     PoliceStatus,
     PoliceResponse,
+    PoliceIdentity,
+    PoliceDismiss,
+    PoliceBatch,
     PlayerAction(task_actions::Op),
 }
 
@@ -219,6 +222,10 @@ pub(super) struct Menu {
     police_crews: Option<police::CrewProgress>,
     police_hud: Option<crate::overlay::PoliceHud>,
     police_withdrawing: bool,
+    police_manual_queued: bool,
+    police_batch: Option<police::Batch>,
+    police_dismissal: Option<police::Dismissal>,
+    police_dismissing: bool,
     task_actions: task_actions::View,
     notice: Option<(String, String)>,
     selected_setting: Option<Setting>,
@@ -256,6 +263,10 @@ impl Menu {
             police_crews: None,
             police_hud: None,
             police_withdrawing: false,
+            police_manual_queued: false,
+            police_batch: None,
+            police_dismissal: None,
+            police_dismissing: false,
             task_actions: task_actions::View::default(),
             bindings, hotkey_edges: Edges::default(), binding: None, binding_release: false,
             toast_until: None, shortcut_action: None,
@@ -351,7 +362,10 @@ fn path() -> Option<std::path::PathBuf> {
 }
 
 const POLICE_TAB: usize = 9;
-const POLICE_ROWS: [Entry; 4] = [Entry::PoliceResponse, Entry::PoliceSupport, Entry::PoliceWithdraw, Entry::PoliceStatus];
+const POLICE_ROWS: [Entry; 7] = [
+    Entry::PoliceResponse, Entry::PoliceIdentity, Entry::PoliceSupport, Entry::PoliceWithdraw,
+    Entry::PoliceDismiss, Entry::PoliceBatch, Entry::PoliceStatus,
+];
 
 fn tabs(index: usize) -> (&'static str, &'static str) {
     const TABS: [(&str, &str); MAIN.len()] = [
@@ -934,7 +948,7 @@ fn read_input(
         return None;
     }
     if state.v3.picker.is_some() {
-        handle_picker(&mut state.v3, cmd, pointer.filter(|p| p.click).map(|p| p.target));
+        handle_picker(state, base, cmd, pointer.filter(|p| p.click).map(|p| p.target));
         return None;
     }
     if cmd == Some(Command::Toggle) {
@@ -962,8 +976,15 @@ fn read_input(
         gallery::modal_input(&mut state.v3, chords, cmd, hit);
         return None;
     }
-    if gallery::search_shortcut(&mut state.v3, chords.next()) {
+    let chord = chords.next();
+    if gallery::search_shortcut(&mut state.v3, chord) {
         return None;
+    }
+    if state.v3.bindings.active()
+        && let Some(index) = chord.and_then(|key| state.v3.bindings.find(key))
+        && state.v3.bindings.id(index) == "police_support"
+    {
+        return shortcuts::execute(state, base, index);
     }
     dispatch(state, base, cmd, pointer)
 }
@@ -1245,10 +1266,20 @@ fn apply_value(menu: &mut Menu, entry: Entry, value: usize) {
     }
     menu.revise();
 }
-fn handle_picker(menu: &mut Menu, cmd: Option<Command>, hit: Option<Target>) {
+fn picker_options(menu: &Menu, entry: Entry) -> Option<(usize, Vec<String>)> {
+    if entry == Entry::PoliceDismiss {
+        Some((0, vec![menu.tr("保留现场警力", "Keep units on scene").to_owned(),
+            menu.tr("确认遣散", "Confirm dismissal").to_owned()]))
+    } else {
+        options(menu, entry)
+    }
+}
+
+fn handle_picker(state: &mut State, base: usize, cmd: Option<Command>, hit: Option<Target>) {
+    let menu = &mut state.v3;
     use Command::*;
     let Some((entry, index)) = menu.picker else { return };
-    let Some((_, values)) = options(menu, entry) else { return };
+    let Some((_, values)) = picker_options(menu, entry) else { return };
     let value = match (cmd, hit) {
         (_, Some(Target::Option(i))) if i < values.len() => Some(i),
         (Some(Confirm), _) => Some(index),
@@ -1265,7 +1296,11 @@ fn handle_picker(menu: &mut Menu, cmd: Option<Command>, hit: Option<Target>) {
     menu.keys.stop_repeat();
     menu.revise();
     if let Some(value) = value {
-        apply_value(menu, entry, value);
+        if entry == Entry::PoliceDismiss {
+            if value == 1 { police::request_dismiss(state, base); }
+        } else {
+            apply_value(menu, entry, value);
+        }
     }
 }
 
@@ -1345,7 +1380,20 @@ fn activate(state: &mut State, base: usize, entry: Entry) -> Option<Choice> {
             police::request_withdraw(state, base);
             return None;
         }
-        Entry::PoliceResponse | Entry::PoliceStatus => return None,
+        Entry::PoliceDismiss => {
+            if police::can_dismiss(&state.v3) {
+                if !state.open {
+                    state.open = true;
+                    section(state, base, POLICE_TAB);
+                    state.stack.last_mut().unwrap().1 = 4;
+                }
+                state.v3.picker = Some((entry, 0));
+                state.v3.keys.stop_repeat();
+                state.v3.revise();
+            }
+            return None;
+        }
+        Entry::PoliceResponse | Entry::PoliceIdentity | Entry::PoliceBatch | Entry::PoliceStatus => return None,
         Entry::PlayerAction(op) => {
             task_actions::request(state, base, op);
             return None;
@@ -1930,21 +1978,48 @@ fn render_entry(state: &State, label: String, entry: Entry) -> (Row, String) {
         Entry::Scene(op) => scene::row(state,op),
         Entry::Npc(_) => npc::row(menu,entry),
         Entry::PoliceSupport => return police::render(menu),
-        Entry::PoliceResponse => row(menu.tr("首批响应", "Initial response").into(),
+        Entry::PoliceResponse => row(menu.tr("快速响应规模", "Rapid response size").into(),
             menu.tr("原生派遣", "Native dispatch"), true, false,
-            menu.tr("由游戏派遣巡逻单位。视野外快速出警待实机验证。", "The game dispatches patrol units. Quick response awaits in-game verification.")),
-        Entry::PoliceWithdraw => row(menu.tr("撤回警援", "Withdraw support").into(),
-            if menu.police_withdrawing { menu.tr("正在撤回", "Withdrawing") }
+            menu.tr("首次呼叫和手动增援由游戏调度。固定车组与警种编成待验证。",
+                "The game handles initial dispatch and manual backup. Fixed crews and specialist units await verification.")),
+        Entry::PoliceIdentity => row(menu.tr("警察身份", "Police identity").into(),
+            menu.tr("待验证", "Awaiting verification"), true, false,
+            menu.tr("启用前需要验证警员识别友军，以及再次执行时完整恢复原游戏角色。",
+                "Requires verified friendly recognition and restoration of the original character.")),
+        Entry::PoliceDismiss => {
+            let enabled = police::can_dismiss(menu);
+            let (value, detail) = menu.police_dismissal.map_or_else(
+                || (menu.tr(if enabled { "执行" } else { "等待警力到场" },
+                    if enabled { "Run" } else { "Awaiting arrival" }).to_owned(),
+                    menu.tr("确认后停止增援，有原车的警员乘车撤离，无车的步行离场。",
+                        "Confirm to stop backup and request departures by original vehicle or on foot.").to_owned()),
+                |result| result.labels(menu),
+            );
+            row(menu.tr("遣散警员", "Dismiss officers").into(), &value, enabled, false, &detail)
+        },
+        Entry::PoliceBatch => {
+            let value = menu.police_batch.map_or_else(
+                || menu.tr("暂无派遣", "No dispatch yet").to_owned(),
+                |batch| batch.label(menu),
+            );
+            let detail = menu.police_batch.map_or_else(
+                || menu.tr("显示游戏确认的首批或增援回执。", "Shows confirmed initial dispatch and backup results.").to_owned(),
+                |batch| batch.detail(menu),
+            );
+            row(menu.tr("最近一批", "Latest wave").into(), &value, true, false, &detail)
+        },
+        Entry::PoliceWithdraw => row(menu.tr("解除警情", "End incident").into(),
+            if menu.police_withdrawing { menu.tr("正在解除", "Ending incident") }
             else if menu.police_status.can_withdraw() { menu.tr("执行", "Run") }
             else { menu.tr("暂无进行中的警情", "No active incident") },
-            menu.police_status.can_withdraw() && !menu.police_withdrawing, false,
+            menu.police_status.can_withdraw() && !menu.police_withdrawing && !menu.police_dismissing, false,
             menu.tr("结束本次警援跟踪和增援请求。已到场警员继续由游戏控制。",
                 "Stop tracking and requesting support for this incident. Officers on scene remain under game control.")),
         Entry::PoliceStatus => {
             let (zh, en) = police::incident_status(menu);
             row(menu.tr("当前警情", "Current incident").into(), menu.tr(zh, en), true, false,
-                menu.tr("交战仍在继续时保持同案跟踪。回读中断时保留 HUD 和已确认的统计。",
-                    "Tracking continues while officers are engaged. Readback interruptions retain the HUD and confirmed totals."))
+                menu.tr("仍有威胁时保持同案跟踪。现场信息暂缺时保留已确认的统计。",
+                    "Tracking continues while threats remain. Confirmed totals stay visible when field reports are incomplete."))
         },
         Entry::PlayerAction(op) => return task_actions::render(menu, op),
         Entry::CheckingBalance => {
@@ -2312,7 +2387,7 @@ fn render_at(state: &State, height: i32) -> Option<Frame> {
                         Control::Run
                     }
                     Entry::Action(Action::AutoDrive) if row.on => Control::Stop,
-                    Entry::PoliceResponse | Entry::PoliceStatus => Control::Info,
+                    Entry::PoliceResponse | Entry::PoliceIdentity | Entry::PoliceBatch | Entry::PoliceStatus => Control::Info,
                     _ => Control::Run,
                 }
             };
@@ -2341,7 +2416,7 @@ fn render_at(state: &State, height: i32) -> Option<Frame> {
     if screen == Screen::Categories && len == 0 {
         details = menu.tr("使用 Q / E 切换分类。", "Use Q / E to change tabs.").into();
     }
-    let picker = menu.picker.and_then(|(entry, i)| options(menu, entry).map(|(_, labels)| (i, labels)));
+    let picker = menu.picker.and_then(|(entry, i)| picker_options(menu, entry).map(|(_, labels)| (i, labels)));
     Some(Frame {
         catalog: None,
         height,
@@ -2970,17 +3045,17 @@ mod v34_layout_tests {
         state.v3.police_status = police::Status::EnRoute;
         let frame = catalog_snap(&state, "police-enroute");
         let row = frame.rows.last().unwrap();
-        assert_eq!(row.value, "正在赶赴");
-        assert!(!row.enabled);
+        assert_eq!(row.value, "申请增援");
+        assert!(row.enabled);
 
         state.v3.police_crews = police::CrewProgress::decode(u32::from_le_bytes([3, 0, 0, 0]), false);
         let frame = catalog_snap(&state, "police-v261-enroute");
-        assert_eq!(frame.rows.last().unwrap().value, "赶赴 · 已派 3 车 · 12 人");
-        assert!(!frame.rows.last().unwrap().enabled);
+        assert_eq!(frame.rows.last().unwrap().value, "申请增援");
+        assert!(frame.rows.last().unwrap().enabled);
         state.v3.police_status = police::Status::Arrived;
         state.v3.police_crews = police::CrewProgress::decode(u32::from_le_bytes([2, 2, 8, 6]), true);
         let frame = catalog_snap(&state, "police-v261-engaged");
-        assert_eq!(frame.rows.last().unwrap().value, "已接战 6 / 12 人");
+        assert_eq!(frame.rows.last().unwrap().value, "申请增援");
         assert!(frame.rows.last().unwrap().enabled);
     }
 
@@ -3351,7 +3426,8 @@ mod v34_layout_tests {
         for &(_,screen) in &MAIN {
             for i in 0..row_count(screen,&list(&st)){
                 let (_,e)=row_at(screen,i,&list(&st));
-                if matches!(e, Entry::PoliceResponse | Entry::PoliceStatus | Entry::Open(_) |
+                if matches!(e, Entry::PoliceResponse | Entry::PoliceIdentity |
+                    Entry::PoliceBatch | Entry::PoliceStatus | Entry::Open(_) |
                     Entry::Existing(Choice::Language | Choice::Remember | Choice::Open(_) | Choice::Nothing)) { continue }
                 let id=shortcuts::id(&st,e).unwrap_or_else(||panic!("{e:?}"));
                 assert_eq!(shortcuts::resolve(&st,&id),Some(e),"{id}");
@@ -3557,12 +3633,12 @@ mod v34_layout_tests {
     fn police_page_keeps_the_world_binding_and_shows_interrupted_readback() {
         let mut st = ui_state(6);
         st.v3.prefs.english = false;
-        st.v3.bindings = Bindings::decode("police_support=F10");
+        st.v3.bindings = Bindings::decode("police_support=F11");
         send_key(&mut st, Command::Next);
         assert_eq!(st.v3.nav.category, Some(POLICE_TAB));
         let police = Screen::Police;
         let lists = list(&st);
-        let support = row_at(police, 1, &lists).1;
+        let support = row_at(police, 2, &lists).1;
         let world = row_at(Screen::World, row_count(Screen::World, &lists) - 1, &lists).1;
         assert_eq!(support, world);
         assert_eq!(shortcuts::id(&st, support).as_deref(), Some("police_support"));
@@ -3571,22 +3647,54 @@ mod v34_layout_tests {
         st.v3.police_hud = Some(crate::overlay::PoliceHud {
             live: true, phase, dispatched: 4, arrived: 4, fighting: 3, patrol: 4, tier: 2, ..Default::default()
         });
-        st.stack[0].1 = 1;
+        st.stack[0].1 = 2;
         let frame = ui_snap(&st, 1080, "police-engaging");
-        assert_eq!(frame.rows[3].value, "接战中");
-        assert_eq!(frame.shortcut, Some((1, Some("F10".into()))));
-        assert_eq!(frame.controls[3], crate::overlay::Control::Info);
+        assert_eq!(frame.rows[6].value, "接战中");
+        assert_eq!(frame.shortcut, Some((2, Some("F11".into()))));
+        assert_eq!(frame.controls[6], crate::overlay::Control::Info);
         st.v3.police_hud = Some(crate::overlay::PoliceHud {
             phase: crate::overlay::PoliceHudPhase::Stale, dispatched: 4, patrol: 4, tier: 2, ..Default::default()
         });
         let frame = ui_snap(&st, 1080, "police-readback-interrupted");
-        assert_eq!(frame.rows[3].value, "原生回读中断");
-        assert!(frame.rows[2].enabled);
+        assert_eq!(frame.rows[6].value, "警情进行中");
+        assert!(frame.rows[3].enabled);
         send_key(&mut st, Command::Next);
         assert_eq!(st.v3.nav.category, Some(7));
         click(&mut st, Target::Tab(POLICE_TAB));
         assert_eq!(st.v3.nav.category, Some(POLICE_TAB));
-        assert_eq!(st.stack[0].1, 1);
+        assert_eq!(st.stack[0].1, 2);
+    }
+
+    #[test]
+    fn dismissal_opens_confirmation_with_cancel_focused() {
+        let mut st = ui_state(POLICE_TAB);
+        st.v3.prefs.english = false;
+        st.stack[0].1 = 4;
+        send_key(&mut st, Command::Confirm);
+        assert!(st.v3.picker.is_none());
+        st.v3.police_status = police::Status::Arrived;
+        st.v3.police_hud = Some(crate::overlay::PoliceHud {
+            live: true, dispatched: 2, arrived: 2, ..Default::default()
+        });
+        send_key(&mut st, Command::Confirm);
+        let frame = render(&st).unwrap();
+        let (selected, labels) = frame.picker.unwrap();
+        assert_eq!(selected, 0);
+        assert_eq!(labels[1], "确认遣散");
+        handle_picker(&mut st, 0, Some(Command::Confirm), None);
+        assert!(st.v3.picker.is_none() && !st.v3.police_dismissing);
+    }
+
+    #[test]
+    fn open_menu_accepts_the_existing_police_shortcut() {
+        let mut st = ui_state(POLICE_TAB);
+        st.v3.bindings = Bindings::decode("police_support=F10");
+        let slot = st.v3.bindings.index("police_support").unwrap();
+        let code = st.v3.bindings.get(slot).unwrap();
+        assert_eq!(st.v3.police_status, police::Status::Checking);
+        read_input(&mut st, 0, true, None, std::iter::once(code));
+        assert_eq!(st.v3.police_status, police::Status::Unsupported);
+        assert!(st.open);
     }
 
     #[test]
@@ -3609,10 +3717,10 @@ mod v34_layout_tests {
         click(&mut st, Target::Tab(7));
         assert_eq!(render(&st).unwrap().total,4);
         send_key(&mut st, Command::Confirm);
-        handle_picker(&mut st.v3, Some(Command::Down), None);
+        handle_picker(&mut st, 0, Some(Command::Down), None);
         let f = ui_snap(&st, 1080, "picker");
         assert_eq!(f.picker.unwrap().0, 1);
-        handle_picker(&mut st.v3, Some(Command::Back), None);
+        handle_picker(&mut st, 0, Some(Command::Back), None);
         assert!(!st.v3.prefs.english && st.v3.picker.is_none());
         st.v3.prefs.english = true;
         ui_snap(&st, 720, "english");

@@ -22,6 +22,72 @@ const MUTED: u32 = rgb(173, 163, 196);
 const CYAN: u32 = rgb(92, 235, 255);
 const AMBER: u32 = rgb(255, 184, 92);
 const CASUALTY: u32 = rgb(255, 168, 186);
+const LIGHTBAR_HEIGHT: i32 = 11;
+const LIGHTBAR_CYCLE_MS: u32 = 1_360;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Lamp {
+    red: u8,
+    blue: u8,
+    shift: i32,
+}
+
+impl Lamp {
+    const OFF: Self = Self { red: 0, blue: 0, shift: 0 };
+    const STEADY: Self = Self { red: 100, blue: 100, shift: 0 };
+
+    fn sample(elapsed: Duration) -> Self {
+        let phase = (elapsed.as_millis() % u128::from(LIGHTBAR_CYCLE_MS)) as u32;
+        let side = phase % (LIGHTBAR_CYCLE_MS / 2);
+        let pulse = |start| match side.checked_sub(start).unwrap_or(u32::MAX) {
+            elapsed @ 0..=23 => (elapsed * 255 / 24) as u8,
+            24..=66 => 255,
+            elapsed @ 67..=91 => ((92 - elapsed) * 255 / 26) as u8,
+            _ => 0,
+        };
+        let level = pulse(28).max(pulse(150));
+        if level == 0 {
+            return Self::OFF;
+        }
+        let shift = ((side * 29 / 260) as i32 - 12) / 2 * 2;
+        if phase < LIGHTBAR_CYCLE_MS / 2 {
+            Self { red: level, blue: 0, shift }
+        } else {
+            Self { red: 0, blue: level, shift: -shift }
+        }
+    }
+}
+
+fn lamp_color(base: [u8; 3], beam: [u8; 3], core: u32, intensity: u32) -> u32 {
+    let mix = |a: u8, b: u8| {
+        let bright = (u32::from(b) * (255 - core) + core * 255) / 255;
+        ((u32::from(a) * (255 - intensity) + bright * intensity) / 255) as u8
+    };
+    rgb(mix(base[0], beam[0]), mix(base[1], beam[1]), mix(base[2], beam[2]))
+}
+
+unsafe fn draw_lamp(dc: HDC, lamp: Lamp) {
+    // SAFETY: 调用方持有警援监控的绘制 DC。
+    unsafe {
+        fill(dc, rect(7, 0, WIDTH - 7, LIGHTBAR_HEIGHT), rgb(133, 111, 141));
+        fill(dc, rect(8, 1, WIDTH - 8, LIGHTBAR_HEIGHT - 1), rgb(16, 13, 25));
+        for (left, center, level, base, beam) in [
+            (9, 76, lamp.red, [58, 20, 37], [255, 29, 77]),
+            (WIDTH / 2 + 3, WIDTH - 76, lamp.blue, [24, 43, 82], [36, 142, 255]),
+        ] {
+            fill(dc, rect(left, 2, left + 132, 9), rgb(base[0], base[1], base[2]));
+            if level == 0 { continue; }
+            for x in (left..left + 132).step_by(4) {
+                let distance = (x + 2 - center - lamp.shift).unsigned_abs();
+                let intensity = 64_u32.saturating_sub(distance) * u32::from(level) / 64;
+                let core = 17_u32.saturating_sub(distance) * 255 / 17;
+                let edge = (x + 4).min(left + 132);
+                fill(dc, rect(x, 2, edge, 9), lamp_color(base, beam, core, intensity));
+                fill(dc, rect(x, 9, edge, 13), lamp_color([34, 23, 45], beam, 0, intensity / 4));
+            }
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct PoliceHud {
@@ -35,6 +101,7 @@ pub(crate) struct PoliceHud {
     pub patrol: u8,
     pub armored: u8,
     pub air: u8,
+    pub departure: Option<(u16, u16)>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -48,6 +115,8 @@ pub(crate) enum PoliceHudPhase {
     Stale,
     Unavailable,
     Rappelling,
+    Departing,
+    DeparturePending,
 }
 
 static REQUESTED: Mutex<Option<View>> = Mutex::new(None);
@@ -99,9 +168,11 @@ impl View {
             Engaging => ("接战中", "Engaging", CYAN),
             Reinforcing if self.hud.live && self.hud.fighting > 0 => ("接战 · 增援中", "Engaging · Backup", AMBER),
             Reinforcing => ("申请增援", "Calling backup", AMBER),
-            Stale => ("回读中断", "Telemetry lost", AMBER),
+            Stale => ("警情进行中", "Incident active", AMBER),
             Unavailable => ("增援待确认", "Backup unconfirmed", AMBER),
             Rappelling => ("空勤索降中", "Rappelling", CYAN),
+            Departing => ("撤离中", "Departing", AMBER),
+            DeparturePending => ("撤离待确认", "Departure incomplete", AMBER),
         };
         (if self.english { english } else { chinese }, color)
     }
@@ -116,7 +187,7 @@ impl View {
 
     fn columns(self) -> impl Iterator<Item = (RECT, RECT)> {
         (0..7).map(move |index| {
-            let (col, columns, top) = if index < 4 { (index, 4, 23) } else { (index - 4, 3, 41) };
+            let (col, columns, top) = if index < 4 { (index, 4, 25) } else { (index - 4, 3, 43) };
             let left = 9 + col * 270 / columns;
             let right = 9 + (col + 1) * 270 / columns;
             let offsets = if self.english {
@@ -153,20 +224,21 @@ fn font(weight: i32) -> HFONT {
     }
 }
 
-unsafe fn draw(dc: HDC, view: View) {
+unsafe fn draw(dc: HDC, view: View, lamp: Lamp) {
     let sl = DT_SINGLELINE | DT_VCENTER;
     // SAFETY: 字体与 DC 均由当前线程持有，text 在每次绘制后恢复选入的字体。
     unsafe {
         let (body, bold) = (font(400), font(700));
         fill(dc, rect(0, 0, WIDTH, HEIGHT), BORDER);
         fill(dc, rect(1, 1, WIDTH - 1, HEIGHT - 1), BACKGROUND);
+        draw_lamp(dc, lamp);
         SetBkMode(dc, TRANSPARENT as i32);
         let stars = if view.english { 52 } else { 41 };
         text(
             dc,
             bold,
             if view.english { "Police" } else { "警援" },
-            rect(9, 5, stars, 23),
+            rect(9, 11, stars, 25),
             TITLE,
             sl,
         );
@@ -174,13 +246,14 @@ unsafe fn draw(dc: HDC, view: View) {
             let left = stars + i32::from(index) * 13;
             let lit = index < view.hud.tier;
             let (star, color) = if lit { ("★", CYAN) } else { ("☆", MUTED) };
-            text(dc, body, star, rect(left, 5, left + 13, 23), color, sl | DT_CENTER);
+            text(dc, body, star, rect(left, 11, left + 13, 25), color, sl | DT_CENTER);
         }
         let (status, color) = view.status();
-        text(dc, bold, status, rect(125, 5, 279, 23), color, sl | DT_RIGHT);
+        text(dc, bold, status, rect(125, 11, 279, 25), color, sl | DT_RIGHT);
         let labels = view.labels();
         let values = counts(view.hud);
         for (index, (label_area, value_area)) in view.columns().enumerate() {
+            if index >= 4 && view.hud.departure.is_some() { break; }
             text(dc, body, labels[index], label_area, if index < 4 { LABEL } else { MUTED }, sl);
             let value = values[index];
             let color = match (index, value) {
@@ -190,6 +263,11 @@ unsafe fn draw(dc: HDC, view: View) {
             };
             let value = value.map_or_else(|| "—".to_owned(), |n| n.to_string());
             text(dc, bold, &value, value_area, color, sl);
+        }
+        if let Some((departed, total)) = view.hud.departure {
+            let report = if view.english { format!("Departed {departed} / {total}") }
+                else { format!("已离场 {departed} / {total} 人") };
+            text(dc, bold, &report, rect(9, 43, WIDTH - 9, 61), CYAN, sl);
         }
         DeleteObject(body);
         DeleteObject(bold);
@@ -229,9 +307,32 @@ fn animations_enabled() -> bool {
     read != 0 && enabled != 0
 }
 
+#[repr(C)]
+struct HdrFrame {
+    game_window: usize,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    red: f32,
+    blue: f32,
+    red_x: f32,
+    blue_x: f32,
+    opacity: f32,
+}
+const _: () = assert!(std::mem::size_of::<HdrFrame>() == 48);
+
+unsafe extern "C" {
+    fn mandy_police_hdr_present(frame: *const HdrFrame) -> i32;
+    fn mandy_police_hdr_hide();
+    fn mandy_police_hdr_shutdown();
+}
+
 pub(super) struct Window {
     hwnd: HWND,
-    painted: Option<(Placement, View, u8)>,
+    game: HWND,
+    painted: Option<(Placement, View, u8, Lamp)>,
+    light_since: Option<(Instant, bool)>,
     fade: Option<Fade>,
 }
 
@@ -267,7 +368,7 @@ impl Window {
                 instance,
                 null(),
             );
-            (!hwnd.is_null()).then_some(Self { hwnd, painted: None, fade: None })
+            (!hwnd.is_null()).then_some(Self { hwnd, game: null_mut(), painted: None, light_since: None, fade: None })
         }
     }
 
@@ -276,7 +377,9 @@ impl Window {
         if view.is_none() && self.painted.is_none() && self.fade.is_none() {
             return;
         }
-        let position = foreground_game().filter(|&game| game != self.hwnd).and_then(|game| {
+        let game = foreground_game().filter(|&game| game != self.hwnd);
+        self.game = game.unwrap_or(null_mut());
+        let position = game.and_then(|game| {
             let mut client = RECT::default();
             let mut origin = POINT::default();
             // SAFETY: Win32 在同步调用中写入当前线程的坐标缓冲区。
@@ -307,19 +410,27 @@ impl Window {
         let Some(alpha) = self.animate(view.is_some(), now, animations_enabled) else {
             return;
         };
-        let Some(view) = view.or(self.painted.map(|(_, previous, _)| previous)) else {
+        let lamp = if view.is_some() {
+            let (start, motion) = *self.light_since.get_or_insert_with(|| (now, animations_enabled()));
+            if motion { Lamp::sample(now.saturating_duration_since(start)) } else { Lamp::STEADY }
+        } else {
+            self.light_since = None;
+            Lamp::OFF
+        };
+        let Some(view) = view.or(self.painted.map(|(_, previous, _, _)| previous)) else {
             return;
         };
-        let painted = (position, view, alpha);
+        let painted = (position, view, alpha, lamp);
         if self.painted == Some(painted) {
             if menu_raised {
                 self.raise();
             }
+            self.refresh_hdr(position, alpha, lamp);
             return;
         }
         // SAFETY: 当前线程拥有窗口，同步提交内存位图后释放 GDI 对象。
         unsafe {
-            if !paint(self.hwnd, position, view, alpha) {
+            if !paint(self.hwnd, position, view, alpha, lamp) {
                 self.hide();
                 return;
             }
@@ -328,6 +439,27 @@ impl Window {
             self.raise();
         }
         self.painted = Some(painted);
+        self.refresh_hdr(position, alpha, lamp);
+    }
+
+    fn refresh_hdr(&self, position: Placement, alpha: u8, lamp: Lamp) {
+        if !self.game.is_null() {
+            let width = WIDTH - 14;
+            let frame = HdrFrame {
+                game_window: self.game as usize,
+                x: position.x + 7,
+                y: position.y,
+                width: width as u32,
+                height: LIGHTBAR_HEIGHT as u32,
+                red: f32::from(lamp.red) / 255.0,
+                blue: f32::from(lamp.blue) / 255.0,
+                red_x: (69 + lamp.shift) as f32 / width as f32,
+                blue_x: (WIDTH - 83 + lamp.shift) as f32 / width as f32,
+                opacity: f32::from(alpha) / 255.0,
+            };
+            // SAFETY: 只有 HUD 窗口线程提交。原生端同步复制帧参数，并核对显示输出和焦点。
+            unsafe { mandy_police_hdr_present(&raw const frame) };
+        }
     }
 
     fn animate(
@@ -337,7 +469,7 @@ impl Window {
         enabled: impl FnOnce() -> bool,
     ) -> Option<u8> {
         let target = if showing { ALPHA } else { 0 };
-        let prior = self.painted.map_or(0, |(_, _, alpha)| alpha);
+        let prior = self.painted.map_or(0, |(_, _, alpha, _)| alpha);
         let (previous_target, from) =
             self.fade.map_or((prior, prior), |fade| (fade.target, fade.alpha(now)));
         if target != previous_target {
@@ -371,16 +503,23 @@ impl Window {
     fn hide(&mut self) {
         if self.painted.take().is_some() {
             // SAFETY: 当前线程隐藏自己创建的窗口。
-            unsafe { ShowWindow(self.hwnd, SW_HIDE) };
+            unsafe {
+                mandy_police_hdr_hide();
+                ShowWindow(self.hwnd, SW_HIDE);
+            }
         }
         self.fade = None;
+        self.light_since = None;
     }
 }
 
 impl Drop for Window {
     fn drop(&mut self) {
         // SAFETY: Window 只能由拥有 HWND 的线程销毁。
-        unsafe { DestroyWindow(self.hwnd) };
+        unsafe {
+            mandy_police_hdr_shutdown();
+            DestroyWindow(self.hwnd);
+        }
     }
 }
 
@@ -398,7 +537,7 @@ unsafe extern "system" fn window_proc(
     }
 }
 
-unsafe fn paint(hwnd: HWND, position: Placement, view: View, alpha: u8) -> bool {
+unsafe fn paint(hwnd: HWND, position: Placement, view: View, alpha: u8, lamp: Lamp) -> bool {
     // SAFETY: 从内存 DC 同步更新分层窗口。位图释放前先恢复原先的选入对象。
     unsafe {
         let dc = CreateCompatibleDC(null_mut());
@@ -420,7 +559,7 @@ unsafe fn paint(hwnd: HWND, position: Placement, view: View, alpha: u8) -> bool 
         let bitmap = CreateDIBSection(dc, &bitmap_info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
         let old = SelectObject(dc, bitmap);
         let painted = if !old.is_null() && old as isize != -1 {
-            draw(dc, view);
+            draw(dc, view, lamp);
             let at = POINT { x: position.x, y: position.y };
             let size = SIZE { cx: WIDTH, cy: HEIGHT };
             let blend = BLENDFUNCTION {
@@ -469,6 +608,7 @@ mod tests {
             patrol: 4,
             armored: 0,
             air: 0,
+            departure: None,
         },
         english: false,
     };
@@ -484,6 +624,7 @@ mod tests {
             patrol: 6,
             armored: 4,
             air: 0,
+            departure: None,
         },
         english: true,
     };
@@ -504,9 +645,23 @@ mod tests {
     }
 
     #[test]
+    fn police_light_flashes_twice_per_color_and_wraps() {
+        let at = |ms| Lamp::sample(Duration::from_millis(ms));
+        assert_eq!(at(0), Lamp::OFF);
+        assert_eq!((at(72).red, at(72).blue), (255, 0));
+        assert_eq!(at(135), Lamp::OFF);
+        assert_eq!((at(190).red, at(190).blue), (255, 0));
+        assert_eq!((at(752).red, at(752).blue), (0, 255));
+        assert_eq!(at(815), Lamp::OFF);
+        assert_eq!((at(870).red, at(870).blue), (0, 255));
+        assert_eq!(at(1_550), at(190));
+        assert_eq!(LIGHTBAR_HEIGHT, 11);
+    }
+
+    #[test]
     fn fade_reverses_from_the_current_alpha_and_obeys_reduced_motion() {
         let start = Instant::now();
-        let mut window = Window { hwnd: null_mut(), painted: None, fade: None };
+        let mut window = Window { hwnd: null_mut(), game: null_mut(), painted: None, light_since: None, fade: None };
         assert_eq!(window.animate(true, start, || true), None);
         let halfway = start + Duration::from_millis(75);
         assert_eq!(window.animate(true, halfway, || true), Some(118));
@@ -591,13 +746,18 @@ mod tests {
                 let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
                 assert!(!bitmap.is_null() && !bits.is_null());
                 let old = SelectObject(dc, bitmap);
-                draw(dc, view);
+                let phase = if view.english { 752 } else { 72 };
+                draw(dc, view, Lamp::sample(Duration::from_millis(phase)));
                 assert_ne!(GdiFlush(), 0);
                 let edge = super::super::rgb(75, 58, 91);
                 let background = super::super::rgb(25, 19, 38);
                 assert_eq!(GetPixel(dc, 0, 0), edge);
                 assert_eq!(GetPixel(dc, 287, 63), edge);
                 assert_eq!(GetPixel(dc, 1, 1), background);
+                let lamp = Lamp::sample(Duration::from_millis(phase));
+                let core = GetPixel(dc, if view.english { WIDTH - 76 } else { 76 } + lamp.shift, 5);
+                let peak = if view.english { core >> 16 & 0xff } else { core & 0xff };
+                assert!(peak >= 200);
                 let has_ink = |area: RECT, color: Option<u32>| {
                     (area.top..area.bottom).any(|y| {
                         (area.left..area.right).any(|x| {
@@ -606,8 +766,8 @@ mod tests {
                         })
                     })
                 };
-                assert!(has_ink(super::super::rect(140, 5, 279, 23), Some(status_color)));
-                for (top, columns) in [(23, 4), (41, 3)] {
+                assert!(has_ink(super::super::rect(140, 13, 279, 25), Some(status_color)));
+                for (top, columns) in [(25, 4), (43, 3)] {
                     for column in 0..columns {
                         let x = 9 + column * 270 / columns;
                         assert!(has_ink(
@@ -710,7 +870,10 @@ mod tests {
             DestroyWindow(menu);
             window.update(position, Some(INTERRUPTED), start + Duration::from_millis(175), false);
             assert_ne!(IsWindowVisible(hwnd), 0);
-            assert_eq!(window.painted, position.map(|position| (position, INTERRUPTED, ALPHA)));
+            assert_eq!(
+                window.painted.map(|(at, view, alpha, _)| (at, view, alpha)),
+                position.map(|position| (position, INTERRUPTED, ALPHA))
+            );
             assert_eq!(SendMessageW(hwnd, WM_NCHITTEST, 0, 0), HTTRANSPARENT as isize);
             window.update(position, None, start + Duration::from_millis(200), false);
             window.update(position, None, start + Duration::from_millis(375), false);

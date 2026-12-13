@@ -1,0 +1,6 @@
+/target/
+/menu-data/
+*.dll
+*.exe
+*.pdb
+*.log

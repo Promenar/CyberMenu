@@ -1,0 +1,924 @@
+# 单机目录物品 ID / 精确名称（如有） / 物品类别 / 明确购买数量 / 单机商店现金目录价
+# LeonidaPedia Xbox 1.0.2.1 shops-b8ec78b6ce，基于单机商店的物品 ID；只列预览需要的实名、类别、购买数量、现金价。
+# 没有明示为买入交易的数量留空。无价格的物品保留已确认类别。
+0043fa87		commodity		
+004f662a		collectible		
+0092c032	Empanada	mission		5
+00ac5f01		collectible		
+010fb75b		collectible		
+011bcd1e		collectible		
+016f1802		consumable		1
+0183caf3		collectible		
+02405be8		collectible		
+025ed890		collectible		
+02874ce7		tool		300
+038fb580		commodity		
+03aa1c8b		collectible		
+03b11851		ammo		5
+03e0f65e		collectible		
+04730232		collectible		
+053bd42a		commodity		
+05ac10cc		commodity		
+05d3d9b1		collectible		
+05f42c33		commodity		
+061fac9b		collectible		
+06210773		consumable		5
+06bfc6f2		collectible		
+06f9797f		commodity		
+0780158e		collectible		
+07e515bd		collectible		
+083e46a4		consumable		1500
+084e4017		consumable		5
+088ccbd5		document		1000
+08983124		commodity		
+08c43c79		consumable		3
+08f159f4		commodity		
+0903d073		collectible		
+096c6ee5		commodity		
+097646b9		collectible		
+0984f1a4		valuable		
+098af602		collectible		
+09b0ec87		commodity		
+09d9f1b2		collectible		
+09f68107		collectible		
+09fef24a		collectible		
+0a5f276f		collectible		
+0a7a1865		collectible		
+0a9fb112		collectible		
+0b092b1f		collectible		
+0b3a759b		collectible		
+0b3ac213		collectible		
+0b4ad810		commodity		
+0b8da305		commodity		
+0bb1a300		collectible		
+0bf1e8bc		commodity		
+0c464432		commodity		
+0c673db7		collectible		
+0c6e5db4		consumable		15
+0cbf5643		collectible		
+0d03d686		collectible		
+0d580c72		collectible		
+0d88f318		collectible		
+0dbbeca3		valuable		
+0de6a29a		collectible		
+0dfc8ab0		collectible		
+0e0afdbc		collectible		
+0e13cd46		collectible		
+0e75d177		commodity		5000
+0eb577a1		collectible		
+0f5aacba		commodity		
+0f5bc280		collectible		
+0fd29421		tool		32
+104bdbd5		collectible		
+108c0af3		collectible		
+1119aa3e		commodity		
+1188f562		collectible		
+11aff1e9		collectible		
+11b52f05		consumable		8
+11d67023		commodity		
+11fc3a9d		collectible		
+122217e0		collectible		
+12790968		collectible		
+12df5cc7		collectible		
+1384c816		commodity		
+13a5f2d0		commodity		
+1447376b		commodity		7500
+145128d1		tool		125
+1464ec4f		commodity		
+149f5044		collectible		
+155f20a7		collectible		
+15b72301		collectible		
+15dbae83		commodity		
+1639e31a		collectible		
+171f0cf9		ammo		50
+173f20c9		commodity		
+181e0d88		collectible		
+18299e05		collectible		
+187eaed1		collectible		
+18cadcfb		commodity		
+19011128		collectible		
+192f4dbc		collectible		
+194e64e7		commodity		
+19dac670		collectible		
+1ac57209		collectible		
+1b00d542		consumable		3
+1b818486		commodity		
+1b91fbfb		consumable		18
+1bac2d4e		collectible		
+1bfbee46		consumable		3
+1c0dba86		collectible		
+1c1f8026		collectible		
+1c9df479		collectible		
+1cbb2946		collectible		
+1cf5c466		collectible		
+1d5221b4		collectible		
+1dd2e31d		collectible		
+1dfbad65		collectible		
+1e04e7af		commodity		
+1e0bb066		collectible		
+1eb41c02		valuable		
+1f3379b9		collectible		
+1f35cf76		collectible		
+1f3e1c7a		collectible		
+1fdc5aef		document		600
+208149f1		commodity		
+20b875fc		commodity		20000
+21144e3d		collectible		
+2129973a		collectible		
+2144350e		ammo		140
+2165b1a0		collectible		
+21dc283c		commodity		
+226a0304		collectible		
+22a3b2f9		collectible		
+22e270ef		commodity		
+230cd064		commodity		
+2315be52		collectible		
+2344ad8c		commodity		2000
+238528f0		collectible		
+247ef803		collectible		
+24882221		collectible		
+249c15db		collectible		
+24ef3d35		consumable		
+258b0101		consumable		
+2600ab73		collectible		
+26446c84		collectible		
+265c5333		collectible		
+26c82620		collectible		
+283423cb		collectible		
+28568d2b		collectible		
+2a243a3a		collectible		
+2a31fb5b		collectible		
+2a91a3b2		consumable		52
+2ad7ec38		document		1200
+2af4334b		commodity		
+2b0478b0		collectible		
+2b56264f		collectible		
+2bd3be62		collectible		
+2beda44a		consumable		3
+2bf30efc		document		250
+2c7de9a1		collectible		
+2c8e62a1		collectible		
+2c9435b6		consumable		15
+2ceb1d4e		collectible		
+2cfab88f		valuable		
+2d059fbd		collectible		
+2d06662e		consumable		15
+2d0677df		collectible		
+2d3b4f13		commodity		
+2d531daf		commodity		
+2daad74e		commodity		
+2e0bba15		collectible		
+2e232a99		consumable		12
+2e558e5a		collectible		
+2e5be598		collectible		
+2eac085e		collectible		
+2eb02a13		collectible		
+2ec408af		commodity		
+2ed124e7		collectible		
+2ef563bc		collectible		
+2f319dc8		collectible		
+2f3822f4		collectible		
+2f50cf90		collectible		
+2f5d221e		collectible		
+3006e604		commodity		
+30162a3c		collectible		
+30240037		ammo		32
+306775f6		consumable		1
+30942078		commodity		
+30eb9e71		collectible		
+31148aaa		collectible		
+31d2e670		collectible		
+31f55326		collectible		
+322b3cb7		commodity		
+3285f11f		collectible		
+328e0cea		collectible		
+32f543e8		collectible		
+32f7896b		collectible		
+33312427		commodity		
+3380ba6b		commodity		
+342c6fb4		consumable		4
+34933f66		collectible		
+34ab35e4		collectible		
+34b38765		commodity		
+35f3a724		collectible		
+35f51f6b		collectible		
+364d2918		collectible		
+3676b702		commodity		
+367de062		consumable		3
+36c0c54d		collectible		
+36e74621		consumable		7
+36ea95dc		collectible		
+36f6db9f		collectible		
+370e28e6		collectible		
+3724b23d		collectible		
+37ea4efa		collectible		
+37f297a7		collectible		
+3871b82a		collectible		
+38777c4e		collectible		
+38845506		collectible		
+38aa25df		commodity		10000
+38b78733		collectible		
+3942bada		collectible		
+39950f98		collectible		
+3999f575		collectible		
+39fc3289		commodity		
+3a249e68		collectible		
+3a35a301		commodity		
+3a6d15c5		collectible		
+3abfcaf4		collectible		
+3c9c3511		consumable		10
+3ca65183		commodity		
+3ce7154a		collectible		
+3ceddea6		commodity		
+3d233130		collectible		
+3d6b815e		collectible		
+3dc133a9		collectible		
+3e31c434		collectible		
+3e52546c		collectible		
+3e8fd52a		commodity		
+3ebdedf4		collectible		
+3eee66d2		collectible		
+3f3ee6fc		collectible		
+3f905bbf		collectible		
+3f9c09b6		consumable		2
+407b1422		collectible		
+4086e9c5		commodity		
+4089babb		collectible		
+4102d558		collectible		
+411ed51e		collectible		
+41e9a07c		commodity		
+4209ce1c		commodity		
+422829a1		consumable		8
+424a74f9		collectible		
+43400b21		collectible		
+437a3781		collectible		
+439cb022		collectible		
+440e0ad1		commodity		
+441bb4dc		collectible		
+442944d0		collectible		
+446b2ffd		commodity		11000
+447e8c62		commodity		
+45a7ea75		collectible		
+45c22c5f		collectible		
+45e33394		collectible		
+46186c24		collectible		
+4665f945		commodity		
+46b3cc44		collectible		
+4702fb2e		collectible		
+47130b69		collectible		
+47356c6c		collectible		
+473878bb		commodity		
+48287e02		collectible		
+48b77985		collectible		
+48efcd1c		collectible		
+48fd6808		collectible		
+49128045		commodity		
+49742273		collectible		
+4a16045d		collectible		
+4a34c251		collectible		
+4a760078		commodity		
+4a9a3058		collectible		
+4b0fc783		commodity		
+4b19d735		collectible		
+4b390423		collectible		
+4b9ce64e		collectible		
+4bf746c0		collectible		
+4c0c97f9		collectible		
+4c16303a		collectible		
+4c65dbe6		commodity		
+4c728db6		collectible		
+4d05c6d9		collectible		
+4d394efd		commodity		2000
+4d65d19b		collectible		
+4d6e3aa6		collectible		
+4dcdc1ff		collectible		
+4e1152ef		commodity		
+4e24c179		commodity		
+4e2ce494		collectible		
+4e2e7190		collectible		
+4e688348		collectible		
+4e8f59cc		collectible		
+4f1b0c8b		collectible		
+4f270065		collectible		
+4f719adb		document		1000
+4f917321		collectible		
+4f9d7c7a		collectible		
+4fd9f1ad		collectible		
+4ffa2a05		tool		90
+50031af3		commodity		
+5072080e		collectible		
+507f402d		consumable		140
+50d26808		collectible		
+515304c0		collectible		
+51dfcba4		collectible		
+51f0e05f		collectible		
+5215a936		collectible		
+52203263		collectible		
+5294f00f		collectible		
+53348466		collectible		
+533d7d4a		collectible		
+5377ebc6		consumable		14
+537c3602		collectible		
+538e7429		commodity		
+53c6c6c5		collectible		
+5467b2d2		collectible		
+548a74a3		commodity		
+548ebf93	Taco Bomb	mission		15
+54ecbc08		collectible		
+555cd5cd		collectible		
+55c863ff		commodity		
+55f89860		collectible		
+56239d87		collectible		
+5631c78e		collectible		
+57774afe		collectible		
+577d19cf		collectible		
+57bd498f		ammo		100
+57e72b27		commodity		
+582ae0b2		collectible		
+58477df4	Salty Squid Rum	mission		40
+584b55a6		collectible		
+586a4968		commodity		
+58818a33		collectible		
+590ff684		consumable		3
+5911609b		collectible		
+5967ecc3		collectible		
+5a01468d		commodity		
+5ad3a3c9	Art Supplies	mission		20
+5b425ba6		collectible		
+5b536bd7		collectible		
+5b78bef2		collectible		
+5ba22fad		collectible		
+5c01fda8		collectible		
+5c4fcaa1		commodity		
+5cd15eb3		collectible		
+5cfd3336		consumable		8
+5d223021		collectible		
+5d2bdb2e		consumable		12
+5d9cb39a		collectible		
+5dfb9ad8		valuable		
+5e111556		collectible		
+5e1b9c6e		collectible		
+5e2bb105		collectible		
+5e649fc3		collectible		
+5e91eaf4		collectible		
+5ed4fe5f		commodity		
+5ef96b24		collectible		
+5f1cb75a		collectible		
+5f1f5ae2	Old Band T-Shirt for Jason	mission		50
+5fb07737		collectible		
+5fdf0660		collectible		
+6060d25b		collectible		
+6114195b		collectible		
+616f20db		collectible		
+61b0e851		collectible		
+61d13e6d		collectible		
+61e925fc		document		100
+625543af		commodity		
+62a1f350		commodity		
+62cb5e4a		collectible		
+6314b21e		commodity		
+635ebd15		collectible		
+63628e7a		collectible		
+63b264b3		collectible		
+63d7107b		collectible		
+63fa4b11		commodity		
+644970a6		consumable		6
+647d4f40		collectible		
+65a0fdd0		collectible		
+65a595c3		collectible		
+65bbf8fb		container		
+65f4fc6e		commodity		
+65f8d66f		consumable		12
+661b9048		commodity		200
+661cb1fd		commodity		
+661d1d51		commodity		
+66c1f9e5		collectible		
+66f8927c		collectible		
+675d1d14		collectible		
+67b0d772		collectible		
+67caebd9		collectible		
+67e45803		ammo		25
+67efacb0		collectible		
+686f8544		collectible		
+68e1d5f4		collectible		
+69051a99		collectible		
+6922a899		collectible		
+698340d0		collectible		
+69905ad4		commodity		
+69bc5388		consumable		1
+69c63c9c		collectible		
+69ed8f60		valuable		
+6a7f9160		collectible		
+6ae549e5		collectible		
+6b51e43e		collectible		
+6b60b454		commodity		
+6c532ed8		collectible		
+6cc40f2c		commodity		
+6ce9804c		consumable		3
+6d3194f3		ammo		5
+6d8a2b11		collectible		
+6dd5a792		commodity		
+6e0569a3		commodity		
+6e4ca689		collectible		
+6e934365		collectible		
+6eab07b0		collectible		
+6f4582ee		collectible		
+6f5e60a2		collectible		
+6f8c53e3		collectible		
+6fb57b16		collectible		
+6fd2d455		valuable		
+6feb23b3		collectible		
+7002a2b0		collectible		
+700874c8		commodity		
+70587277		collectible		
+7118259e		commodity		
+71368dcf		consumable		4
+71832f73		collectible		
+7183c8b1		collectible		
+71932370		collectible		
+71d8461d		collectible		
+71dd7121		document		600
+7206c01a		collectible		
+729a71cb		collectible		
+72a41d15		commodity		
+72b10959		commodity		
+72f5a84c		commodity		
+7371edb4		commodity		
+737ff884		collectible		
+73a1cfc3		collectible		
+73fd70a4		collectible		
+743fd232		collectible		
+74d97430		consumable		2
+74e81f6b		commodity		
+750e3a70		collectible		
+7572a56f		valuable		
+759873b6		collectible		
+759b992e		collectible		
+75df15b2		collectible		
+75fbc9d2		commodity		
+7628b200		collectible		
+773df4d1		collectible		
+7818d5a1		collectible		
+781b6dd0		commodity		
+78830409		collectible		
+78a0f8d9		commodity		
+79143356		commodity		
+7945bdcd		collectible		
+7975fc3d		collectible		
+7994df56		collectible		
+7ab1667c		collectible		
+7ade4a3f		tool		56
+7b0035a5		collectible		
+7d0a7b4b		collectible		
+7d4a0ad6		collectible		
+7d979b09		collectible		
+7da0a3df		collectible		
+7da1611b		collectible		
+7da7f0b3		commodity		
+7db06b59		document		5
+7e40edf3		collectible		
+7e461b9e		collectible		
+7fc1ef21		collectible		
+80117bb9		collectible		
+808e9d20		collectible		
+80ea8646		commodity		
+8129963c		collectible		
+8136266c		commodity		
+81a7f37e		commodity		
+81cd863a		commodity		
+82cb8b85		collectible		
+8328416b		ammo		45
+835296dd		consumable		5
+838c8cf1		collectible		
+83b6ac32		collectible		
+83ef8755		collectible		
+84243039		collectible		
+842daa30		commodity		
+84648fa4		valuable		
+849efa14		commodity		6000
+852ebb34		collectible		
+8595d1dc		commodity		
+85c0a816		collectible		
+86669f41		commodity		
+8670c4d1		collectible		
+86fccdfa		collectible		
+871a26e1		commodity		
+87cdb8a7		commodity		
+87fd434f		collectible		
+8804ef7c		commodity		
+88099f20		collectible		
+887ffef8		collectible		
+88a032d0		collectible		
+88bc8549		collectible		
+89599be2		collectible		
+89637f50		collectible		
+89a93886		collectible		
+89eac83e		collectible		
+8a56500b		commodity		
+8a958e94		collectible		
+8a96cd39		collectible		
+8aace121		collectible		
+8ad04a5e		collectible		
+8b3f214d		collectible		
+8b84904f		collectible		
+8bbc3d32		collectible		
+8bf0e6d7		commodity		
+8c28c2ec		collectible		
+8c89f165		consumable		5
+8ccf7914		collectible		
+8d711e9e		collectible		
+8db5310b		valuable		
+8df809c7		commodity		
+8e20947f		collectible		
+8e31fb26		commodity		
+8e8b1d58		collectible		
+8ee535c9		collectible		
+8f07f1c7		commodity		150
+8f37d463		collectible		
+8f4972f5		commodity		
+8f67f7ed		commodity		
+8f9a1dd6		collectible		
+8f9d8cfa		commodity		10500
+902a86a0		collectible		
+9117bd52		collectible		
+91bd8f82		collectible		
+91cc9c06		collectible		
+91fb76be		collectible		
+92337282		commodity		
+92b95c68		collectible		
+92e263e5		commodity		15
+931e9e99		collectible		
+9323dac4		consumable		
+93a5dec7		collectible		
+93d74d62		collectible		
+940697dd		commodity		
+948803e3		commodity		
+95006fc5		commodity		
+954e7f7a		collectible		
+95743cc6		collectible		
+95ace1aa		collectible		
+95bffb5e		container		
+961ede90		commodity		250
+9680e62c		collectible		
+96a68870		ammo		200
+9738950a		collectible		
+973bb452		commodity		
+978bd9d5		collectible		
+97ed64cf		collectible		
+980a7e5e		consumable		15
+98c9086d		consumable		6
+991266e0		collectible		
+99165a10		collectible		
+99273a0a		collectible		
+9975b46e		collectible		
+997b218d		commodity		
+99ab5804		commodity		
+99f9eaf6		collectible		
+9a004546		consumable		4
+9a821808		commodity		
+9aaa64ac		ammo		30
+9acf60dc		consumable		2
+9aeef9fb		collectible		
+9b4b59b8		collectible		
+9ba7c25e		collectible		
+9bb01dfa		collectible		
+9bb5491a		commodity		
+9c8c62b3		collectible		
+9ce8d88d		commodity		25
+9d378023		collectible		
+9d46ddcd		commodity		
+9dcd37f1		collectible		
+9e01d11f		collectible		
+9e2266a3		collectible		
+9ebe8542		collectible		
+9f42798c		commodity		
+9f5c4145		collectible		
+a0a753be		collectible		
+a1726110		collectible		
+a1c126c5		collectible		
+a1de5a95		consumable		9
+a231350d		collectible		
+a24d73cf		commodity		
+a29c60ab		collectible		
+a2c29bea		collectible		
+a2cdabc8		collectible		
+a2e48245		collectible		
+a35d2d24		collectible		
+a3e67035		consumable		5
+a42a186c		collectible		
+a47d816f		commodity		
+a570f661		commodity		
+a5789394		collectible		
+a57b2a1e		collectible		
+a5e14f54		collectible		
+a5f95e1f		collectible		
+a69f3d6f		collectible		
+a6d437af		consumable		6
+a7038922		collectible		
+a73aaf14		consumable		3
+a73cbbba		commodity		
+a776ce82		collectible		
+a7cf598a		collectible		
+a7ddc4cc		commodity		
+a8373218		collectible		
+a8b0f874		collectible		
+a8b4c17a		consumable		4
+a8c93e54		collectible		
+a901ca35		collectible		
+a97b9828		consumable		14
+aa685f49		consumable		22
+aab1be19		commodity		
+aaeff334		collectible		
+ab6c1985		commodity		
+ab8e7b8f		commodity		
+aba0d2bc		collectible		
+abb12925		collectible		
+aca237ed		collectible		
+acdcf8c9		collectible		
+ace9d76b		commodity		
+acebf38c		collectible		
+adb39921		collectible		
+ae17f614		collectible		
+ae1b4ddc		collectible		
+ae3a3b10		valuable		
+aed8c9f4		collectible		
+aef4a2d2		consumable		16
+af84929f		collectible		
+af8c8d6d		commodity		
+af9b613e		collectible		
+afa24201		commodity		
+afe9dbaa		commodity		
+ammo_smg		ammo		28
+b09043fb		commodity		3000
+b0f31710		commodity		
+b1546ae4		collectible		
+b1cfebdc		commodity		
+b2247035		collectible		
+b233299c		collectible		
+b239231e		collectible		
+b262b93d		collectible		
+b275f440		collectible		
+b29df0e0		collectible		
+b34045a8		collectible		
+b34b51f9		consumable		5
+b37b58cb		commodity		
+b39fc53f		collectible		
+b3efc003		collectible		
+b47d4796		valuable		
+b4c09bbe		commodity		
+b4f81009		collectible		
+b5896095		collectible		
+b6e2a9a7		collectible		
+b6fb86ed		commodity		
+b705af17		valuable		
+b7e806a8		collectible		
+b7f0046f		commodity		
+b81c40f6		collectible		
+b828b593		collectible		
+b8399391		consumable		5
+b83dd765		commodity		
+b86e6a13		commodity		9000
+b8b10b61		commodity		
+b8e2608a		collectible		
+b9118460		commodity		
+b91afaf4		document		1800
+b928a048		collectible		
+b9545b53		commodity		
+b9d063e0		collectible		
+b9e6e094		collectible		
+b9fcf0e6		collectible		
+baf3cba4		collectible		
+bafaa5d3		collectible		
+bb4f7867		collectible		
+bbe76628		collectible		
+bc20b377		collectible		
+bcdae87b		collectible		
+bd484d48		commodity		
+bd6e8542	Bracelet for Lucia	mission		1
+bd7cd441		collectible		
+bdf7e361		collectible		
+befb879f		commodity		6000
+bf69aaed		collectible		
+bf864e03		collectible		
+bfd0c5c4		consumable		950
+bfe29971		commodity		
+bfe4bc01		collectible		
+c09f63a6		collectible		
+c100a92c		collectible		
+c16ec68a		consumable		2
+c1892bd4		collectible		
+c1ac4488		document		750
+c1b6e209		valuable		
+c1db695d		collectible		
+c200a887		collectible		
+c20b6692		collectible		
+c21ee365		collectible		
+c2986d32		collectible		
+c2a7045a		ammo		36
+c3af40a5		commodity		
+c4068de5		commodity		8000
+c424e7da		commodity		
+c49f48cc		collectible		
+c4b31622		collectible		
+c4d94ec3		collectible		
+c4f5a57b		collectible		
+c5677f21		collectible		
+c59ebb1c		collectible		
+c5b1c8d7		collectible		
+c5e68caf		collectible		
+c63bbf54		document		450
+c6616b4f		collectible		
+c6643117		collectible		
+c705b52d		collectible		
+c79e8afa		commodity		100
+c7e59bac		commodity		3000
+c7ff1f09		collectible		
+c94920d1		commodity		
+c9b0133c		collectible		
+c9ece599		collectible		
+c9f76de5		collectible		
+ca0ab1d0		collectible		
+caae35bf		collectible		
+cabb9c7f		collectible		
+cacd5250		collectible		
+cadf0a03		collectible		
+cb0631aa		collectible		
+cbabaa56		commodity		
+cc1c0c00		collectible		
+cc2df1a9		commodity		
+cca7728f		collectible		
+ccac60b4		collectible		
+ccd34222		collectible		
+cd1039bd		commodity		
+ce57660e		collectible		
+ce7aa2d1		collectible		
+ce9f9858		collectible		
+ceb3c854		collectible		
+cefe5c73		collectible		
+cf9f134d		commodity		
+cfd49d2a		collectible		
+cfddd462		collectible		
+d038a801		commodity		
+d0866a27		collectible		
+d0a1d183		collectible		
+d200a153		collectible		
+d20b64e9		commodity		
+d2801c3f		consumable		
+d288a1a2		collectible		
+d298fd10		commodity		12000
+d2bdb53b		collectible		
+d346eb10		collectible		
+d36b5c2b		consumable		5
+d3ad4cfa		commodity		
+d4162e48		collectible		
+d4167008		commodity		
+d4447384		collectible		
+d44afe72		commodity		
+d44dda31		collectible		
+d6637f49		collectible		
+d66c9e94		commodity		
+d682e892		collectible		
+d6bb7c59		tool		45
+d6d65e91		collectible		
+d74b0660		collectible		
+d7de76b4		collectible		
+d8010e9d		valuable		
+d8fa9db4		valuable		
+d91c0b2b		collectible		
+d938d3a2		collectible		
+d94724eb		commodity		
+da23b97a		collectible		
+da6c12d7		collectible		
+dab99f75		collectible		
+dbbc02ca		collectible		
+dbeca8c0		consumable		12
+dbf1af3f		collectible		
+dc1cf2f5		collectible		
+dc2dcd96		collectible		
+dc4f3ef7		collectible		
+dc5ea7a6		collectible		
+dc900c97		collectible		
+dcd90830		collectible		
+dd03cd61		collectible		
+dd0ac33a		consumable		140
+dd7f8869		collectible		
+dda6b549	Hank's waffles	mission		5
+de306013		collectible		
+de7184aa		commodity		
+dfd43bc7		collectible		
+dfeb1efd		collectible		
+e02df49b		collectible		
+e03c56ba		commodity		
+e0e929cf		collectible		
+e16a93cb		collectible		
+e171f9a2		collectible		
+e1750eda		collectible		
+e1f42c14		collectible		
+e2356a5d		commodity		
+e23602d6		collectible		
+e24caa3b		collectible		
+e25f6cc1		collectible		
+e29743d5		commodity		
+e31bb532		commodity		
+e3248cd4		commodity		
+e39ddd8b		collectible		
+e40cc153		collectible		
+e429c235		collectible		
+e4679774		consumable		3
+e4913175		collectible		
+e4cb0a63		collectible		
+e4ec8c90		commodity		
+e546288b		collectible		
+e599b358		collectible		
+e5af5bbb		commodity		
+e5d65d0f		collectible		
+e5f55bab		collectible		
+e5fc56d3		commodity		
+e608ff92		collectible		
+e60d02f5		commodity		16000
+e6433ef3		collectible		
+e6e47f4a		collectible		
+e719b664		collectible		
+e7257da8		collectible		
+e7296178		collectible		
+e7db948f		consumable		17
+e7fc0cbd		commodity		
+e8617e0b		collectible		
+e8cf3a5e		collectible		
+e9409a85		collectible		
+e94d3e71		collectible		
+e98e7441		collectible		
+e9cb7bcb		collectible		
+e9db31f9		collectible		
+ea1ab70f		document		950
+ea3c7ce9		collectible		
+ead810ee		collectible		
+eb004d72		collectible		
+eb2f2d22		consumable		3
+eb7bc886		collectible		
+ebb7da48		collectible		
+ec017107		collectible		
+eccf608e		commodity		
+ed5fee9f		commodity		13000
+ed78a12f		commodity		
+ed7c3d81		collectible		
+eda94909		collectible		
+ee36f420		container		
+ee4ce22a		collectible		
+eea77696		collectible		
+eebcbca0		collectible		
+eeefbe1e		commodity		
+ef0585ce		collectible		
+ef98fd0e		consumable		4
+efdd24b9		collectible		
+f0c21b48		commodity		600
+f1141769		consumable		3
+f14b782d		commodity		
+f1863692		collectible		
+f19f1fbd		collectible		
+f1f04a01		commodity		
+f2991444		collectible		
+f33d98b8		collectible		
+f3979bfc		collectible		
+f3b3957b		consumable		3
+f4752c8b		collectible		
+f4e701e5		collectible		
+f5c991f8		collectible		
+f60e30db		commodity		
+f6267653		consumable		3
+f65dbd1c		collectible		
+f6c9f4cb		collectible		
+f6f998e4		consumable		3
+f73807f3		commodity		
+f73e3b89		document		5
+f760a65e		commodity		
+f7680b7a		consumable		1
+f772480a		commodity		
+f77fb98d		collectible		
+f7e34c21		commodity		800
+f8095e97		commodity		
+f81cbcbc		collectible		
+f84b15c2		ammo		185
+f889d215		collectible		
+f8f56e89		collectible		
+f8fa6ab5		collectible		
+f93e0857		collectible		
+f9af6cb0		collectible		
+faef2a6a		commodity		1000
+fb0a3c1e		commodity		
+fb46c2fd		consumable		3
+fb475529		valuable		
+fb9ad7fd		collectible		
+fc645aa7		commodity		
+fc687176		collectible		
+fc805827		collectible		
+fca95751		collectible		
+fceaca6e		collectible		
+fdb60ef0		collectible		
+fdff976a		tool		24
+fedde7d3		collectible		
+fef89dda		collectible		
+ff1b0088		collectible		
+ff4754a5		collectible		
+ff7bbb76		collectible		
+ffeeed94		collectible		

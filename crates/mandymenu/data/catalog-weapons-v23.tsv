@@ -1,0 +1,143 @@
+# 发放 ID（已交叉核对时） / 精确名称 / 种类 / 武器组 / 游戏配置基础伤害 / 弹匣容量 / 游戏定义射程 m / 伤害评分 / 精度评分 / 操控评分 / 单机商店现金目录价
+# DurtyFree gta-vi-data-dumps weapons.json 与 LeonidaPedia Xbox 1.0.2.1 weapons-936a50c45f 按定义哈希及实名核对；原始武器哈希不作发放 ID。
+# 展示名需在菜单规格与武器定义中唯一对应；仅在 shops-b8ec78b6ce 的单机商品 ID 与进度奖品 ID 和同一规格/名称全等时写入发放 ID、价格。
+# 基础数值取武器定义，忽略改件；伤害仅收录唯一普通子弹或近战模式值。
+d20c3144	AdB FRA	weapon	group_rifle	26	20	250	5.8	5	5.3	2875
+d1882243	AdB M350	weapon	group_heavy	55	100	250	6.5	3	3.2	10000
+78f78bad	AdB PD-90	weapon	group_smg	26	30	250	4.2	4.8	6.6	3350
+29e48687	Baseball Bat	melee	group_melee	70		20				50
+e9578d10	Brass Knuckles	melee	group_melee	15		1.6				95
+5ea6e528	BZI Vatra	weapon	group_smg	18	20	250	4.2	3.8	6.5	1200
+3b209582	Deever Tech DSG	weapon	group_smg	16	30	250	4.2	4.2	6.9	1350
+7115d13a	Deever Tech GLR40	weapon	group_launcher		6	150	9.2	6	5	15500
+63701876	Duke 1922	weapon	group_pistol	40	8	250	5.5	4.8	8	1050
+298d4e30	Duke 556	weapon	group_rifle	22	30	250	5	6	5.8	1450
+63900e61	Duke Mustang .357	weapon	group_revolver	45	6	250	5.7	4.5	8	1800
+f6f083a9	Fairview FF-50	weapon	group_sniper	120	5	2000	8.5	7	3.5	3975
+2f824957	Fairview FF-SR	weapon	group_sniper	120	10	2000	8	7.5	3.8	2950
+29eb8ae0	Fairview Kalinga .50	weapon	group_pistol		7	250	7	4	7.8	3100
+82ace2d4	Flash Grenade	weapon	group_thrown			35				150
+73c0e6bd	Fortune & Son Gorse 425	weapon	group_shotgun	18		80	7.5	3.8	6.2	850
+13a8dc79	Fortune & Son Laird 350	weapon	group_sniper	70		2000	6.5	8	4.5	950
+f238661c	Fortune & Son Moreland 850	weapon	group_shotgun	18		80	7.5	4.2	5.6	700
+c24e18bf	Frag Grenade	weapon				35				140
+2e40179c	Girardi AZ1200	weapon	group_shotgun	21		80	7.4	4.5	5.8	2300
+b46f4efe	Girardi ES18	weapon	group_pistol	23	15	250	4.2	4.4	8.2	1550
+362c337e	Girardi ES9	weapon	group_pistol	23	15	250	4.2	5.2	8.4	700
+a4c51aae	Girardi Super400	weapon	group_shotgun	21		80	7.4	4.2	5.3	2825
+218cbd7d	Girardi Verro	weapon	group_shotgun	21		80	7.4	3.9	6.5	2700
+8a47693c	Goodwin Comshot 12	weapon	group_shotgun			80	7.7	4.2	4	3825
+f2fb85f4	Goodwin LMG 6	weapon	group_heavy	65	100	250	6.8	2.8	2.8	15250
+1fef3cbd	Hauners H-AT	weapon	group_launcher			225	9.6	4.5	3	16000
+b0942fb7	Hawk & Little .38	weapon	group_revolver	35	6	250	2.5	5	8.6	1075
+e685e32f	Hawk & Little Mediator	weapon	group_rifle	27	17	250	4.8	7.8	5.6	900
+	Heavy-Duty Blade	melee	group_melee			20				
+9a605b86	Hillinger Boomer	weapon	group_launcher			150	9.2	5	6	12000
+1cdd313e	Hillinger Heathen	weapon	group_rifle	30	30	250	5	6.2	5.8	2450
+acbf3e81	Hillinger M306	weapon	group_rifle	35	30	250	6.2	7.5	4.8	2375
+cf339c0d	Hillinger M306 TMR	weapon	group_rifle	35	30	250	6.2	7.8	5.5	2550
+5875b5dc	Klose K17	weapon	group_pistol	25	12	250	4	4.2	8.5	975
+58a6daa2	Klose K17 MCD	weapon	group_pistol	25	12	250	4	3.2	8	2525
+	Knife	melee	group_melee	150		20				
+01b42dd9	Kozlov Hind	weapon	group_rifle	20	30	250	5.4	4.5	6.1	1700
+62315124	Kozlov KVGA-12	weapon	group_shotgun	21	8	80	7.2	4.5	5.1	3650
+5dd5e66d	Kozlov KZ-59	weapon	group_rifle	20	30	250	5.4	5.2	5.2	1250
+6ee185ac	Mason & Keen Longshot	weapon	group_shotgun	30		80	8	4.1	5	1425
+dd26fa33	Mason & Keen Shortstraw	weapon	group_shotgun	30		80	8	3.6	6.4	1625
+517ab3f0	Molotov	weapon	group_thrown			35				75
+25dcbacc	Pool Cue	melee	group_melee			1.6				50
+9fcad864	Schlamm DRX	weapon	group_pistol	30	17	250	4	4.2	8.2	2100
+42a2194a	Schlamm DW-9	weapon	group_smg	22	15	250	4.2	4.5	6.8	1750
+a96d4140	Scorpio Akulus	weapon	group_revolver	55	6	250	7	4.2	7.6	3000
+a0f6d6a7	Scorpio Nipper .38	weapon	group_pistol	20	8	250	2.8	3	9	550
+3a7f4de1	Shrewsbury Drifter	weapon	group_shotgun	30		80	8	4.1	5	1150
+f6a49c8c	Shrewsbury Hobo	weapon	group_shotgun	30		80	8	3.6	6.4	1325
+3db03763	Shrewsbury SM-69	weapon	group_sniper	70		2000	6.8	7.6	4	1850
+c4e9d4ed	Shrewsbury SMS-01	weapon	group_sniper	70		2000	6.8	7.8	4.6	2150
+25eae03c	Sticky Bomb	weapon				35				185
+3def9f33	Switchblade	melee	group_melee	121		20				290
+b371b958	Vom Feuer VF-G1	weapon	group_rifle		30	250	5	6.2	5.8	3700
+9b877501	Vom Feuer VF5	weapon	group_smg	22	12	250	4.2	5	6.7	2325
+edda1bf8	Vom Feuer VF5C	weapon	group_smg	22	12	250	4.2	5	6.9	2600
+	weapon_autorifle_assault	weapon	group_rifle	20	30	250				
+	weapon_autorifle_battle	weapon	group_rifle	26	20	250				
+	weapon_autorifle_bullpup	weapon	group_rifle	30	30	250				
+	weapon_autorifle_carbine	weapon	group_rifle	22	30	250				
+	weapon_autorifle_special	weapon	group_rifle		30	250				
+	weapon_heavy_combatmg	weapon	group_heavy	55	100	250				
+	weapon_heavy_gpmg	weapon	group_heavy	65	100	250				
+	weapon_launched_compactgl	weapon	group_launcher			150				
+	weapon_launched_grenade	weapon	group_launcher		6	150				
+	weapon_launched_rpg	weapon	group_launcher			225				
+	weapon_launched_speargun	weapon	group_launcher			225				
+	weapon_melee_bat	melee	group_melee	70		20				
+	weapon_melee_baton	melee	group_melee	70		20				
+	weapon_melee_crowbar	melee	group_melee			20				
+	weapon_melee_hammer	melee	group_melee	70		20				
+	weapon_melee_knife	melee	group_melee	150		20				
+	weapon_melee_knife_folding	melee	group_melee	121		20				
+	weapon_melee_knife_spring	melee	group_melee	121		20				
+	weapon_melee_knuckle	melee	group_melee	15		1.6				
+	weapon_melee_machete	melee	group_melee			20				
+	weapon_melee_poolcue	melee	group_melee			1.6				
+	weapon_melee_sledgehammer	melee	group_melee	90		20				
+	weapon_pistol_civilian	weapon	group_pistol	20	8	250				
+	weapon_pistol_fiftycal	weapon	group_pistol		7	250				
+	weapon_pistol_military	weapon	group_pistol	23	15	250				
+	weapon_pistol_polymer	weapon	group_pistol	25	12	250				
+	weapon_pistol_service	weapon	group_pistol	40	8	250				
+	weapon_pistol_tactical	weapon	group_pistol	30	17	250				
+	weapon_proximity_mine	weapon				35				
+	weapon_rammed_by_car	weapon								
+	weapon_revolver_civilian	weapon	group_revolver	35	6	250				
+	weapon_revolver_compact	weapon	group_revolver	25	5	250				
+	weapon_revolver_heavy	weapon	group_revolver	55	6	250				
+	weapon_revolver_long	weapon	group_revolver	50	6	250				
+	weapon_revolver_magnum	weapon	group_revolver	45	6	250				
+	weapon_shotgun_assault	weapon	group_shotgun			80				
+	weapon_shotgun_auto	weapon	group_shotgun	21	8	80				
+	weapon_shotgun_combat	weapon	group_shotgun	21		80				
+	weapon_shotgun_double	weapon	group_shotgun	30		80				
+	weapon_shotgun_pumpaction	weapon	group_shotgun	18		80				
+	weapon_shotgun_sbs	weapon	group_shotgun	30		80				
+	weapon_shotgun_semiauto	weapon	group_shotgun	21		80				
+	weapon_smg_assault	weapon	group_smg	26	30	250				
+	weapon_smg_combatpdw	weapon	group_smg	22	15	250				
+	weapon_smg_compact	weapon	group_smg	22	12	250				
+	weapon_smg_heavy	weapon	group_smg	18	20	250				
+	weapon_smg_machine	weapon	group_smg	18	10	250				
+	weapon_smg_micro	weapon	group_smg	16	20	250				
+	weapon_smg_tactical	weapon	group_smg	16	30	250				
+	weapon_sniper_country	weapon	group_sniper	70		2000				
+	weapon_sniper_heavy	weapon	group_sniper	120	5	2000				
+	weapon_sniper_hunter	weapon	group_sniper	70		2000				
+	weapon_sniper_service	weapon	group_sniper	120	10	2000				
+	weapon_special_flaregun	weapon	group_pistol			40				
+	weapon_special_stungun	weapon	group_stungun			12				
+	weapon_sports_american_football	sport				35				
+	weapon_sports_basketball	sport				25				
+	weapon_sports_fishingrod	sport	group_held			30				
+	weapon_sports_flying_disc	sport				35				
+	weapon_sports_golfclub	sport	group_melee			1.6				
+	weapon_sports_tennis_racket	sport	group_melee			25				
+	weapon_sports_volleyball	sport				35				
+	weapon_tacrifle_carbine	weapon	group_rifle	27	17	250				
+	weapon_tacrifle_hunting	weapon	group_rifle	30	20	250				
+	weapon_tacrifle_marksman	weapon	group_rifle	35	30	250				
+	weapon_tacrifle_sporting	weapon	group_rifle	14	20	250				
+	weapon_thrown_bomb	weapon				35				
+	weapon_thrown_flashbang	weapon	group_thrown			35				
+	weapon_thrown_grenade	weapon				35				
+	weapon_thrown_item	weapon				35				
+	weapon_thrown_molotov	weapon	group_thrown			35				
+	weapon_tool_binoculars	tool	group_held			200				
+	weapon_tool_camera	tool				200				
+	weapon_tool_detector	tool				225				
+	weapon_tool_flashlight	tool	group_held			110				
+	weapon_tool_fuelcan	tool				110				
+	weapon_unarmed	melee	group_unarmed	0		1.6				
+241c85a2	Wortham W-10	weapon	group_smg	16	20	250	4.2	3.2	7.5	825
+77080f3e	Wortham W-14	weapon	group_rifle	30	20	250	5.8	7.5	5.2	1400
+5694b416	Wortham W-22	weapon	group_rifle	14	20	250	1.5	8	5.8	1100
+40c2bfb8	Wortham WCR1	weapon	group_revolver	25	5	250	2.2	3.8	9	600
+817f229b	Zhang Wu Type 9	weapon	group_smg	18	10	250	4.2	3.8	7.8	1100

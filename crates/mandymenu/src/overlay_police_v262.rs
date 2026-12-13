@@ -97,6 +97,7 @@ impl View {
             EnRoute => ("警力赶赴中", "Police en route", CYAN),
             Arrived => ("警力已到场", "Police on scene", CYAN),
             Engaging => ("接战中", "Engaging", CYAN),
+            Reinforcing if self.hud.live && self.hud.fighting > 0 => ("接战 · 增援中", "Engaging · Backup", AMBER),
             Reinforcing => ("申请增援", "Calling backup", AMBER),
             Stale => ("回读中断", "Telemetry lost", AMBER),
             Unavailable => ("增援待确认", "Backup unconfirmed", AMBER),

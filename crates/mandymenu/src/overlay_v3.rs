@@ -1,4 +1,4 @@
-//! MandyMenu 的无焦点 GDI 覆盖层。窗口线程只处理坐标和绘制，游戏操作由菜单 tick 执行。
+//! PoliceMenu 的无焦点 GDI 覆盖层。窗口线程只处理坐标和绘制，游戏操作由菜单 tick 执行。
 use std::cell::Cell;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -18,6 +18,13 @@ pub(crate) use catalog::{CatalogFrame, catalog_capacity};
 mod police_hud;
 pub(crate) use police_hud::{PoliceHud, PoliceHudPhase, publish_police_hud};
 
+pub(crate) const TAB_ORDER: [usize; 10] = [0, 1, 2, 3, 4, 5, 6, 9, 7, 8];
+const MENU_NAME: &str = "PoliceMenu";
+
+fn tab_indices(total: usize) -> impl Iterator<Item = usize> {
+    (0..total).map(move |pos| if total == TAB_ORDER.len() { TAB_ORDER[pos] } else { pos })
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Row {
     pub name: String,
@@ -32,6 +39,7 @@ pub(crate) enum Control {
     Value(usize, usize),
     Sub,
     Stop,
+    Info,
     #[default]
     Run,
 }
@@ -386,8 +394,8 @@ impl Layout {
     fn center(self, i: usize) -> i32 {
         self.start + self.row * i as i32 + self.row / 2
     }
-    fn tab(self, i: usize) -> RECT {
-        let x = |j: usize| 70 + 1040 * j as i32 / 9;
+    fn tab(self, i: usize, total: usize) -> RECT {
+        let x = |j: usize| 70 + 1040 * j as i32 / total.max(1) as i32;
         let y = (self.head + self.nav - 9) / 2;
         rect(x(i), y - 17, x(i + 1), y + 17)
     }
@@ -510,7 +518,7 @@ fn target(frame: &Frame, x: i32, y: i32) -> Option<Target> {
             return Some(Target::Step(next));
         }
     }
-    if let Some(i) = (0..frame.tabs.len()).find(|&i| hit(l.tab(i))) {
+    if let Some((_, i)) = tab_indices(frame.tabs.len()).enumerate().find(|&(pos, _)| hit(l.tab(pos, frame.tabs.len()))) {
         return Some(Target::Tab(i));
     }
     for (depth, (_, area)) in breadcrumbs(frame, l).enumerate() {
@@ -1023,60 +1031,6 @@ unsafe fn rounded(dc: HDC, area: RECT, edge: u32, inside: u32, radius: i32) {
     }
 }
 
-unsafe fn signature(dc: HDC, area: RECT, large: bool) {
-    const LEFT: [(i32, i32); 10] =
-        [(0, 90), (14, 16), (30, 16), (48, 45), (68, 16), (80, 16), (64, 39), (48, 69), (26, 38), (17, 90)];
-    const RIGHT: [(i32, i32); 7] = [(76, 21), (86, 12), (100, 90), (84, 90), (76, 48), (62, 66), (54, 57)];
-    let width = area.right - area.left;
-    let mark = width * 72 / 100;
-    let x = area.left + (width - mark) / 2;
-    let y = area.top + (width - mark) / 2;
-    // SAFETY: 多边形坐标与剪裁区域由本次绘制持有，恢复 DC 后释放区域。
-    unsafe {
-        rounded(
-            dc,
-            area,
-            if large { rgb(119, 89, 138) } else { rgb(72, 51, 93) },
-            if large { rgb(45, 30, 64) } else { rgb(27, 20, 42) },
-            if large { 22 } else { 8 },
-        );
-        for (points, stops) in [
-            (&LEFT[..], [(251, 83, 166), (236, 156, 254), (101, 221, 255)]),
-            (&RIGHT[..], [(213, 123, 255), (213, 123, 255), (92, 235, 255)]),
-        ] {
-            let mut points: Vec<_> = points
-                .iter()
-                .map(|&(px, py)| POINT { x: x + px * mark / 100, y: y + py * mark / 100 })
-                .collect();
-            LPtoDP(dc, points.as_mut_ptr(), points.len() as i32);
-            let region = CreatePolygonRgn(points.as_ptr(), points.len() as i32, ALTERNATE);
-            if region.is_null() {
-                continue;
-            }
-            let saved = SaveDC(dc);
-            if saved != 0 {
-                ExtSelectClipRgn(dc, region, RGN_AND);
-                for step in 0..mark {
-                    let progress = step * 200 / mark;
-                    let (a, b, amount) = if progress < 100 {
-                        (stops[0], stops[1], progress)
-                    } else {
-                        (stops[1], stops[2], progress - 100)
-                    };
-                    let blend = |a, b| ((a * (100 - amount) + b * amount) / 100) as u8;
-                    fill(
-                        dc,
-                        rect(x + step, y, x + step + 1, y + mark),
-                        rgb(blend(a.0, b.0), blend(a.1, b.1), blend(a.2, b.2)),
-                    );
-                }
-                RestoreDC(dc, saved);
-            }
-            DeleteObject(region);
-        }
-    }
-}
-
 unsafe fn gradient(dc: HDC, area: RECT, left: u32, right: u32) {
     let w = area.right - area.left;
     if w < 2 {
@@ -1210,8 +1164,10 @@ unsafe fn draw(dc: HDC, frame: &Frame, switches: &[(String, u8)]) {
         gradient(dc, rect(1, 3, WIDTH - 1, l.height - 1), BG, HI);
         gradient(dc, rect(0, 0, WIDTH, 4), PINK, CYAN);
         let y = l.head / 2 + 3;
-        signature(dc, rect(32, y - 16, 65, y + 17), false);
-        text(dc, large, "MandyMenu", rect(77, 5, 411, l.head), TEXT, sl);
+        let mark = rect(32, y - 16, 65, y + 17);
+        rounded(dc, mark, BORDER, SURFACE, 9);
+        center(midbold, "P", mark, CYAN);
+        text(dc, large, MENU_NAME, rect(77, 5, 411, l.head), TEXT, sl);
         right(
             small,
             tr("Q / E 切页    ·    滚轮浏览", "Q / E tabs    ·    Wheel to scroll"),
@@ -1225,8 +1181,10 @@ unsafe fn draw(dc: HDC, frame: &Frame, switches: &[(String, u8)]) {
             rounded(dc, r, LABEL, TEXT, 10);
             center(midbold, key, r, BG);
         }
-        for (i, tab) in frame.tabs.iter().take(9).enumerate() {
-            let area = l.tab(i);
+        let order: Vec<_> = tab_indices(frame.tabs.len()).collect();
+        for (pos, &i) in order.iter().enumerate() {
+            let tab = &frame.tabs[i];
+            let area = l.tab(pos, order.len());
             let active = frame.tab == Some(i);
             if active {
                 let mut corners = [
@@ -1248,7 +1206,7 @@ unsafe fn draw(dc: HDC, frame: &Frame, switches: &[(String, u8)]) {
                 if !region.is_null() {
                     DeleteObject(region);
                 }
-            } else if i > 0 && frame.tab != Some(i - 1) {
+            } else if pos > 0 && frame.tab != Some(order[pos - 1]) {
                 fill(dc, rect(area.left, area.top + 10, area.left + 1, area.bottom - 10), rgb(97, 87, 114));
             }
             center(
@@ -1285,7 +1243,7 @@ unsafe fn draw(dc: HDC, frame: &Frame, switches: &[(String, u8)]) {
                 );
             } else if frame.tab == Some(8) {
                 let y = (l.start + l.foot) / 2 - 130;
-                text(dc, large, "MandyMenu", rect(66, y, 1092, y + 54), TEXT, sl);
+                text(dc, large, MENU_NAME, rect(66, y, 1092, y + 54), TEXT, sl);
                 for (i, (key, value)) in [
                     (tr("开发", "Developer"), "TSUREMEN"),
                     (
@@ -1412,6 +1370,9 @@ unsafe fn draw(dc: HDC, frame: &Frame, switches: &[(String, u8)]) {
                             CYAN,
                         );
                         center(bold, "›", rect(end - 15, top, end, bottom), LABEL);
+                    }
+                    Control::Info => {
+                        status(&row.value, rect(left, top, end, bottom), MUTED);
                     }
                     Control::Run | Control::Stop => {
                         let stop = control == Control::Stop;
@@ -1671,7 +1632,7 @@ mod tests {
             let l = Layout::new(h);
             let mut frame = Frame {
                 height: h,
-                tabs: vec!["载具".into(); 9],
+                tabs: vec!["载具".into(); TAB_ORDER.len()],
                 tab: Some(2),
                 rows: vec![Row { name: "测试".into(), value: "".into(), enabled: true, on: false }; 2],
                 row_keys: vec![Some("F3".into()), None],
@@ -1681,7 +1642,10 @@ mod tests {
             };
             let at = |f: &Frame, r: RECT| target(f, (r.left + r.right) / 2, (r.top + r.bottom) / 2);
             assert_eq!(at(&frame, l.header(true)), Some(Target::Close));
-            assert_eq!(at(&frame, l.tab(2)), Some(Target::Tab(2)));
+            assert_eq!(at(&frame, l.tab(2, frame.tabs.len())), Some(Target::Tab(2)));
+            assert_eq!(at(&frame, l.tab(7, frame.tabs.len())), Some(Target::Tab(9)));
+            assert_eq!(at(&frame, l.tab(8, frame.tabs.len())), Some(Target::Tab(7)));
+            assert_eq!(at(&frame, l.tab(9, frame.tabs.len())), Some(Target::Tab(8)));
             assert_eq!(at(&frame, l.bind()), Some(Target::Configure(11)));
             assert_eq!(at(&frame, l.key(0, "F3")), Some(Target::Key(0)));
             assert_eq!(
@@ -1716,7 +1680,7 @@ mod tests {
             assert_eq!(at(&frame, l.binding_draft()), Some(Target::BindingDraft));
             assert_eq!(at(&frame, l.button(0)), None);
             assert_eq!(at(&frame, l.button(2)), Some(Target::BindingButton(2)));
-            assert_eq!(at(&frame, l.tab(2)), None);
+            assert_eq!(at(&frame, l.tab(2, frame.tabs.len())), None);
         }
         assert_eq!(Layout::new(1080).height, HEIGHT);
         assert_eq!((Layout::new(720).height, capacity(720)), (700, 10));

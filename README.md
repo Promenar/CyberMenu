@@ -1,8 +1,8 @@
-# MandyMenu
+# PoliceMenu
 
 English · [简体中文](README.zh-CN.md)
 
-MandyMenu is a Windows x64 single-player menu for the Xbox Series build **1.0.2.1** of GTA VI running through **Darner**. This fork adds a bilingual interface, searchable vehicle and item catalogs, per-action shortcuts, character tools, and vehicle teleportation. This snapshot was tested with a build based on [Darner v2026.12.12.03](https://git.gtahub.st/TrustNo1/Darner/releases/tag/v2026.12.12.03) using its native DLL loader.
+PoliceMenu is a Windows x64 single-player menu for the Xbox Series build **1.0.2.1** of GTA VI running through **Darner**. This fork adds a bilingual interface, searchable vehicle and item catalogs, per-action shortcuts, character tools, and vehicle teleportation. This snapshot was tested with a build based on [Darner v2026.12.12.03](https://git.gtahub.st/TrustNo1/Darner/releases/tag/v2026.12.12.03) using its native DLL loader.
 
 ![English vehicle catalog with class filters, search, and vehicle details](docs/screenshots/vehicles-en.png)
 
@@ -49,7 +49,7 @@ foreach ($group in $featureGroups) {
 
 | Input or path | Use |
 | --- | --- |
-| **F4** | Open or close MandyMenu. |
+| **F4** | Open or close PoliceMenu. |
 | **Q / E**, **↑ / ↓**, **← / →** | Switch tabs, select rows, and change values. |
 | **Enter**, **Esc**, mouse | Run or open the selected action, go back or close, and navigate with clicks or the wheel. |
 | **K** | Record or clear a shortcut on the selected action. Single keys and existing combinations are supported. Select the key field to record arrows, Enter, Esc, or Tab. Individual vehicles, items, and saved appearances can have their own bindings. |
@@ -84,7 +84,7 @@ These are observed results from the test series. Follow-up changes and additiona
 | Character and world controls | Verify story-gated focus, stamina, no-clip, anti-ragdoll, wardrobe, saved outfits, accessory locks, physique, view switching, weather, time, and density controls across applicable scenes. |
 | Saved feature settings | Verify restoration after restarting for vehicle protection, nitrous, and other remembered options. The shortcut file is tracked separately from feature settings. |
 | Mission checkpoint skip and explosion | The in-mission skip targets **South Leonida Real Estate** at `Put Away`. This checkpoint and the explosion action await game testing. |
-| Police HUD and escalation | Verify live unit counts, casualties, same-incident escalation, and HUD input passthrough. Fixed 12-officer dispatch, SWAT and air support, and rappelling remain research. |
+| Police tab, HUD and escalation | The native regression suite covers continued tracking once the suspect engages officers, interrupted readback, and withdrawal. These flows, live counts and escalation still need in-game testing. In-game dispatch remains the active response while off-screen rapid response, additional unit types and temporary officer identity are being verified. |
 | Vehicle ownership and roadside app | Researching the title's vehicle ownership workflow and roadside-service points. |
 
 ## Screenshots and build verification

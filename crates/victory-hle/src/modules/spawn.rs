@@ -740,6 +740,8 @@ enum Screen {
     /// A category's places.
     Places(usize),
     World,
+    #[cfg(mandy_v3)]
+    Police,
     Credits,
     /// Mandy's looks, as her model lists them.
     MandyOutfits,
@@ -811,7 +813,7 @@ struct Lists<'a> {
     outfits: &'a [(u32, u32)],
 }
 
-const MAIN: [(&str, Screen); 9] = [
+const MAIN: [(&str, Screen); 9 + cfg!(mandy_v3) as usize] = [
     ("PLAYER", Screen::Player),
     ("CHARACTERS", Screen::Characters),
     ("VEHICLES", Screen::Vehicles),
@@ -821,6 +823,8 @@ const MAIN: [(&str, Screen); 9] = [
     ("WORLD", Screen::World),
     ("SETTINGS", Screen::Settings),
     ("CREDITS", Screen::Credits),
+    #[cfg(mandy_v3)]
+    ("POLICE", Screen::Police),
 ];
 const SETTINGS: [(&str, Choice); 3] = [
     ("FIRST / THIRD PERSON", Choice::SwitchView),
@@ -896,6 +900,8 @@ fn title(screen: Screen, lists: &Lists) -> String {
         Screen::Credits => "CREDITS".to_owned(),
         Screen::MandyOutfits => "MANDY OUTFITS".to_owned(),
         Screen::Settings => "SETTINGS".to_owned(),
+        #[cfg(mandy_v3)]
+        Screen::Police => "POLICE".to_owned(),
     }
 }
 
@@ -914,6 +920,8 @@ fn count(screen: Screen, lists: &Lists) -> usize {
         Screen::Credits => CREDITS.len(),
         Screen::MandyOutfits => lists.outfits.len() + usize::from(!lists.outfits.is_empty()),
         Screen::Settings => SETTINGS.len(),
+        #[cfg(mandy_v3)]
+        Screen::Police => 0,
     }
 }
 
@@ -954,6 +962,8 @@ fn item(screen: Screen, i: usize, lists: &Lists) -> (String, Choice) {
             None => None,
         },
         Screen::Settings => fixed(&SETTINGS),
+        #[cfg(mandy_v3)]
+        Screen::Police => None,
     };
     found.unwrap_or((String::new(), Choice::Nothing))
 }
@@ -3139,9 +3149,11 @@ mod tests {
         assert_eq!(chosen, 2);
         assert_eq!(item(Screen::Main, 5, &lists).1, Choice::Open(Screen::Categories));
         assert_eq!((lines[0].as_str(), lines[1].as_str()), ("MANDYMENU", "XBOX MENU"));
-        assert_eq!(lines[LINES - 2], format!("DEL SELECT  INS BACK{:>12}", "1/9"));
+        assert_eq!(lines[LINES - 2], format!("DEL SELECT  INS BACK{:>12}", format!("1/{}", MAIN.len())));
         assert_eq!(lines[LINES - 1], "DEVELOPED BY TSUREMEN");
-        assert_eq!(MAIN.map(|(name, _)| name), ["PLAYER", "CHARACTERS", "VEHICLES", "ITEMS", "TELEPORT", "PLACES", "WORLD", "SETTINGS", "CREDITS"]);
+        assert_eq!(MAIN[..9].iter().map(|&(name, _)| name).collect::<Vec<_>>(), ["PLAYER", "CHARACTERS", "VEHICLES", "ITEMS", "TELEPORT", "PLACES", "WORLD", "SETTINGS", "CREDITS"]);
+        #[cfg(mandy_v3)]
+        assert_eq!(MAIN[9], ("POLICE", Screen::Police));
         assert_eq!(item(Screen::Settings, 0, &lists), ("FIRST / THIRD PERSON".to_owned(), Choice::SwitchView));
         assert_eq!(item(Screen::Settings, 2, &lists), ("WEATHER FIX OFF".to_owned(), Choice::WeatherFix(false)));
         assert_eq!(item(Screen::Settings, 3, &lists).1, Choice::Nothing);

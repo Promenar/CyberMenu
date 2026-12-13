@@ -41,6 +41,9 @@ enum Entry {
     Action(Action),
     CheckingBalance,
     PoliceSupport,
+    PoliceWithdraw,
+    PoliceStatus,
+    PoliceResponse,
     PlayerAction(task_actions::Op),
 }
 
@@ -204,7 +207,7 @@ pub(super) struct Menu {
     settings: Settings,
     nav: Navigation,
     keys: Keyboard,
-    parked: [Option<PageState>; 9],
+    parked: [Option<PageState>; MAIN.len()],
     top: usize,
     free: bool,
     picker: Option<(Entry, usize)>,
@@ -214,6 +217,8 @@ pub(super) struct Menu {
     catalog_generation: Option<u32>,
     police_status: police::Status,
     police_crews: Option<police::CrewProgress>,
+    police_hud: Option<crate::overlay::PoliceHud>,
+    police_withdrawing: bool,
     task_actions: task_actions::View,
     notice: Option<(String, String)>,
     selected_setting: Option<Setting>,
@@ -249,6 +254,8 @@ impl Menu {
             vehicle_groups: vehicle_groups(models, VEHICLE_CATALOG),
             weapons: Vec::new(), gallery: gallery::Gallery::default(), catalog_generation: None, police_status: police::Status::default(), notice: None, selected_setting: None, travel_pending: None, checking_pending: false,
             police_crews: None,
+            police_hud: None,
+            police_withdrawing: false,
             task_actions: task_actions::View::default(),
             bindings, hotkey_edges: Edges::default(), binding: None, binding_release: false,
             toast_until: None, shortcut_action: None,
@@ -343,10 +350,14 @@ fn path() -> Option<std::path::PathBuf> {
     std::env::var_os("VICTORY_SPAWN_DATA").map(|folder| std::path::Path::new(&folder).join("menu-v3.txt"))
 }
 
+const POLICE_TAB: usize = 9;
+const POLICE_ROWS: [Entry; 4] = [Entry::PoliceResponse, Entry::PoliceSupport, Entry::PoliceWithdraw, Entry::PoliceStatus];
+
 fn tabs(index: usize) -> (&'static str, &'static str) {
-    const TABS: [(&str, &str); 9] = [
+    const TABS: [(&str, &str); MAIN.len()] = [
         ("玩家", "Player"), ("角色", "Characters"), ("载具", "Vehicles"), ("物品", "Items"),
         ("传送", "Teleport"), ("地点", "Places"), ("世界", "World"), ("设置", "Settings"), ("关于", "About"),
+        ("警务", "Police"),
     ];
     TABS[index]
 }
@@ -542,6 +553,7 @@ fn row_count(screen: Screen, lists: &Lists) -> usize {
         Screen::Vehicles => VEHICLE_ACTIONS.len(),
         Screen::Teleport => TELEPORT_ROWS.len(),
         Screen::World => WORLD_SETTINGS.len() + count(screen, lists) + 1,
+        Screen::Police => POLICE_ROWS.len(),
         ADD_ITEMS if lists.item_pages.is_empty() => 2,
         ADD_ITEMS => 1 + count(Screen::Items, lists) - usize::from(root_loadout_index(lists).is_some()),
         FALLBACK_ALL_ITEMS => count(Screen::Items, lists),
@@ -561,6 +573,7 @@ fn row_at(screen: Screen, index: usize, lists: &Lists) -> (String, Entry) {
         Screen::Player => existing((PLAYER_V3[index].0.into(), PLAYER_V3[index].1)),
         Screen::Settings => existing((SETTINGS_V3[index].0.into(), SETTINGS_V3[index].1)),
         Screen::Characters => existing(item(screen, index + usize::from(index >= 6), lists)),
+        Screen::Police => (String::new(), POLICE_ROWS[index]),
         Screen::World if index == 0 => (String::new(), Entry::Open(ExtraPage::Weather)),
         Screen::World if index == count(screen, lists) => (String::new(), Entry::PoliceSupport),
         Screen::Items => (String::new(), ITEM_ACTIONS[index]),
@@ -993,7 +1006,9 @@ fn dispatch(
         _ => None,
     };
     if let Some(forward) = step {
-        section(state, base, move_selection(tab, forward, MAIN.len()));
+        let order = crate::overlay::TAB_ORDER;
+        let current = order.iter().position(|&index| index == tab).unwrap_or(0);
+        section(state, base, order[move_selection(current, forward, order.len())]);
         return None;
     }
     match hit {
@@ -1326,6 +1341,11 @@ fn activate(state: &mut State, base: usize, entry: Entry) -> Option<Choice> {
             police::request(state, base);
             return None;
         }
+        Entry::PoliceWithdraw => {
+            police::request_withdraw(state, base);
+            return None;
+        }
+        Entry::PoliceResponse | Entry::PoliceStatus => return None,
         Entry::PlayerAction(op) => {
             task_actions::request(state, base, op);
             return None;
@@ -1910,6 +1930,22 @@ fn render_entry(state: &State, label: String, entry: Entry) -> (Row, String) {
         Entry::Scene(op) => scene::row(state,op),
         Entry::Npc(_) => npc::row(menu,entry),
         Entry::PoliceSupport => return police::render(menu),
+        Entry::PoliceResponse => row(menu.tr("首批响应", "Initial response").into(),
+            menu.tr("原生派遣", "Native dispatch"), true, false,
+            menu.tr("由游戏派遣巡逻单位。视野外快速出警待实机验证。", "The game dispatches patrol units. Quick response awaits in-game verification.")),
+        Entry::PoliceWithdraw => row(menu.tr("撤回警援", "Withdraw support").into(),
+            if menu.police_withdrawing { menu.tr("正在撤回", "Withdrawing") }
+            else if menu.police_status.can_withdraw() { menu.tr("执行", "Run") }
+            else { menu.tr("暂无进行中的警情", "No active incident") },
+            menu.police_status.can_withdraw() && !menu.police_withdrawing, false,
+            menu.tr("结束本次警援跟踪和增援请求。已到场警员继续由游戏控制。",
+                "Stop tracking and requesting support for this incident. Officers on scene remain under game control.")),
+        Entry::PoliceStatus => {
+            let (zh, en) = police::incident_status(menu);
+            row(menu.tr("当前警情", "Current incident").into(), menu.tr(zh, en), true, false,
+                menu.tr("交战仍在继续时保持同案跟踪。回读中断时保留 HUD 和已确认的统计。",
+                    "Tracking continues while officers are engaged. Readback interruptions retain the HUD and confirmed totals."))
+        },
         Entry::PlayerAction(op) => return task_actions::render(menu, op),
         Entry::CheckingBalance => {
             let status = checking_status(menu);
@@ -2276,6 +2312,7 @@ fn render_at(state: &State, height: i32) -> Option<Frame> {
                         Control::Run
                     }
                     Entry::Action(Action::AutoDrive) if row.on => Control::Stop,
+                    Entry::PoliceResponse | Entry::PoliceStatus => Control::Info,
                     _ => Control::Run,
                 }
             };
@@ -3314,7 +3351,8 @@ mod v34_layout_tests {
         for &(_,screen) in &MAIN {
             for i in 0..row_count(screen,&list(&st)){
                 let (_,e)=row_at(screen,i,&list(&st));
-                if matches!(e,Entry::Open(_)|Entry::Existing(Choice::Language|Choice::Remember|Choice::Open(_)|Choice::Nothing)){continue}
+                if matches!(e, Entry::PoliceResponse | Entry::PoliceStatus | Entry::Open(_) |
+                    Entry::Existing(Choice::Language | Choice::Remember | Choice::Open(_) | Choice::Nothing)) { continue }
                 let id=shortcuts::id(&st,e).unwrap_or_else(||panic!("{e:?}"));
                 assert_eq!(shortcuts::resolve(&st,&id),Some(e),"{id}");
             }
@@ -3516,7 +3554,43 @@ mod v34_layout_tests {
     }
 
     #[test]
-    fn v1_picker_cancel_empty_places_and_all_nine_tabs() {
+    fn police_page_keeps_the_world_binding_and_shows_interrupted_readback() {
+        let mut st = ui_state(6);
+        st.v3.prefs.english = false;
+        st.v3.bindings = Bindings::decode("police_support=F10");
+        send_key(&mut st, Command::Next);
+        assert_eq!(st.v3.nav.category, Some(POLICE_TAB));
+        let police = Screen::Police;
+        let lists = list(&st);
+        let support = row_at(police, 1, &lists).1;
+        let world = row_at(Screen::World, row_count(Screen::World, &lists) - 1, &lists).1;
+        assert_eq!(support, world);
+        assert_eq!(shortcuts::id(&st, support).as_deref(), Some("police_support"));
+        st.v3.police_status = police::Status::Arrived;
+        let phase = crate::overlay::PoliceHudPhase::Engaging;
+        st.v3.police_hud = Some(crate::overlay::PoliceHud {
+            live: true, phase, dispatched: 4, arrived: 4, fighting: 3, patrol: 4, tier: 2, ..Default::default()
+        });
+        st.stack[0].1 = 1;
+        let frame = ui_snap(&st, 1080, "police-engaging");
+        assert_eq!(frame.rows[3].value, "接战中");
+        assert_eq!(frame.shortcut, Some((1, Some("F10".into()))));
+        assert_eq!(frame.controls[3], crate::overlay::Control::Info);
+        st.v3.police_hud = Some(crate::overlay::PoliceHud {
+            phase: crate::overlay::PoliceHudPhase::Stale, dispatched: 4, patrol: 4, tier: 2, ..Default::default()
+        });
+        let frame = ui_snap(&st, 1080, "police-readback-interrupted");
+        assert_eq!(frame.rows[3].value, "原生回读中断");
+        assert!(frame.rows[2].enabled);
+        send_key(&mut st, Command::Next);
+        assert_eq!(st.v3.nav.category, Some(7));
+        click(&mut st, Target::Tab(POLICE_TAB));
+        assert_eq!(st.v3.nav.category, Some(POLICE_TAB));
+        assert_eq!(st.stack[0].1, 1);
+    }
+
+    #[test]
+    fn v1_picker_cancel_empty_places_and_all_tabs() {
         for i in 0..MAIN.len() {
             let mut st = ui_state(i);
             if i == 2 {

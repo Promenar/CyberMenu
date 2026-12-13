@@ -54,6 +54,13 @@ enum Diagnostic : int {
     actual_dispatch_after_loss = 42, // 核实警员阵亡，同案实际派遣级别已回读。
     actual_dispatch_unverified = 43, // 无法核验同案实际派遣级别或主调度槽。
     actual_dispatch_at_limit = 44,   // 需要补援时，本案已达到菜单允许的级别。
+    initial_response_expired = 45,  // 首次等待期内未观测到本案警员。
+    engagement_expired = 46,       // 有效观测中长期无接战或赶赴进展。
+    observation_lost = 47,         // 无法重新验证本案，停止本地观察。
+    suspect_dead = 48,             // 确认嫌疑人死亡或濒死。
+    incident_replaced = 49,        // 嫌疑人已关联另一个原生警情。
+    response_withdrawn = 50,       // 玩家撤回本地跟踪和后续补援。
+    suspect_unreadable = 51,       // 暂时无法确认嫌疑人的完整实体身份。
 };
 
 constexpr GameEntry wanted_level{0x03E885A0, 0x9CCDB6992C479EE8ull};
@@ -112,6 +119,8 @@ constexpr auto regular_police_group = 0xA49E591Cu; // Cash Injections 使用 joa
 constexpr auto aggressive_response = 0xC91D8B07u;
 constexpr std::uint32_t sample_ms = 400, response_timeout_ms = 45000, report_retry_ms = 10000;
 constexpr std::uint32_t assigned_response_timeout_ms = 120000;
+constexpr std::uint32_t dispatch_write_timeout_ms = 120000;
+constexpr std::uint32_t disengagement_timeout_ms = 30000, observation_loss_timeout_ms = 12000;
 constexpr std::uint32_t report_publish_frames = 3, publication_timeout_ms = 2000;
 constexpr std::uint32_t observation_grace_ms = 1600;
 constexpr std::uint32_t combat_retry_ms = 3000;
@@ -136,7 +145,7 @@ struct Patrol {
     std::uint32_t driver{}, vehicle{};
     Position position{};
     float distance{};
-    bool directed_at_suspect{};
+    bool directed_at_suspect{}, fighting_suspect{};
     GameRef ref{}, road_car{};
     std::uintptr_t entity{};
     bool seated{}, at_wheel{}, on_scene{}, stationary{};
@@ -148,7 +157,7 @@ struct Units {
 };
 
 enum class RequestStage { idle, after_report, await_existing, after_dispatch, observing };
-enum class Request : int { monitor = 0, start = 1, top_up = 2 };
+enum class Request : int { monitor = 0, start = 1, top_up = 2, withdraw = 3 };
 
 constexpr bool may_start(Request request, RequestStage stage) {
     return request == Request::start && stage == RequestStage::idle;
@@ -158,18 +167,46 @@ constexpr Result inactive_gameplay_result(RequestStage stage) {
     return stage == RequestStage::idle ? retry : ready;
 }
 
+struct CaseLifetime {
+    std::uint32_t last_progress{}, missing_since{}, initial_wait_lost{};
+    bool responders_seen{}, combat_seen{}, missing{};
+
+    constexpr Diagnostic observe(std::uint32_t now, std::uint32_t started, bool assigned, bool approaching,
+                                 bool fighting) {
+        if (missing) {
+            const auto gap = now - missing_since;
+            if (responders_seen) last_progress += gap;
+            else initial_wait_lost += gap;
+            missing = false;
+        }
+        if ((!responders_seen && assigned) || approaching || fighting) last_progress = now;
+        responders_seen = responders_seen || assigned || fighting;
+        combat_seen = combat_seen || fighting;
+        if (!responders_seen) return now - started - initial_wait_lost >= response_timeout_ms ? initial_response_expired : idle;
+        const auto timeout = combat_seen ? disengagement_timeout_ms : assigned_response_timeout_ms;
+        return now - last_progress >= timeout ? engagement_expired : idle;
+    }
+
+    constexpr bool lose_sample(std::uint32_t now) {
+        if (!missing) {
+            missing = true;
+            missing_since = now;
+        }
+        return now - missing_since >= observation_loss_timeout_ms;
+    }
+};
+
 struct Response {
     ResourcePlayer caller{};
     Suspect suspect{};
-    std::uint32_t jurisdiction{}, started{}, started_frame{}, sampled{}, arrived_officer{}, missing_since{};
+    std::uint32_t jurisdiction{}, started{}, started_frame{}, sampled{}, arrived_officer{};
     std::int32_t incident{-1};
     std::int32_t wanted_score_before{};
     RequestStage stage{RequestStage::idle};
     Diagnostic observed_as{existing_observed};
     bool wrote_report{};
-    bool observation_missing{};
-    bool responders_seen{};
     Result phase{accepted};
+    CaseLifetime lifetime{};
     Patrol previous[max_patrols]{};
     unsigned previous_count{};
     police_crews_v261::Tracker crews{};
@@ -272,7 +309,7 @@ struct HudObservation {
         if (officer->kind == OfficerKind::unknown) officer->kind = kind;
         officer->last_live_sample = sample;
         officer->fighting = fighting;
-        officer->on_scene = on_scene || fighting;
+        officer->on_scene = on_scene;
         // 阵亡资格以最近一次可信活体位置为准。
         officer->last_alive_on_scene = on_scene;
         if (on_scene) {
@@ -417,10 +454,6 @@ constexpr bool confirm_on_scene(const Patrol& past, const Patrol& now, std::uint
     if (now.distance > arrival_radius) return false;
     return past.driver == now.driver && past.distance <= arrival_radius && elapsed <= observation_grace_ms &&
         (!now.seated || (now.vehicle && past.vehicle == now.vehicle && distance_squared(past.position, now.position) <= 9.0f));
-}
-
-constexpr bool observation_grace_over(bool missing, std::uint32_t now, std::uint32_t since) {
-    return missing && now - since >= observation_grace_ms;
 }
 
 constexpr Result end_response(Result phase) {
@@ -573,6 +606,10 @@ constexpr Association classify_incident(IncidentLookup found, std::int32_t expec
     return found.filtered < 0 ? Association::retained : Association::conflict;
 }
 
+constexpr bool different_incident(IncidentLookup found, std::int32_t expected) {
+    return (found.broad >= 0 && found.broad != expected) || (found.filtered >= 0 && found.filtered != expected);
+}
+
 IncidentLookup lookup_incident(std::uintptr_t base, GameRef suspect, std::uint32_t jurisdiction) {
     // true 包含仍登记但状态筛选会排除的警情。只有两个读取均匹配才确认可观察。
     const auto broad = guarded_ammo_vm<std::int32_t>(base, incident_for_ped, suspect.a, suspect.b, jurisdiction, 1u);
@@ -593,11 +630,14 @@ constexpr PublicationAction publication_action(RequestStage stage, Association a
     return association == Association::retained ? PublicationAction::verify_existing : PublicationAction::request_dispatch;
 }
 
-constexpr bool confirmed_submission(const IncidentReceipt& receipt, const Response& job, std::uint32_t now) {
+constexpr bool same_submission(const IncidentReceipt& receipt, const Response& job) {
     return receipt.id >= 0 && receipt.id == job.incident && receipt.jurisdiction == job.jurisdiction &&
         receipt.suspect.a == job.suspect.ref.a && receipt.suspect.b == job.suspect.ref.b &&
-        receipt.caller.player == job.caller.token.player && receipt.caller.handle == job.caller.token.handle &&
-        now - receipt.published < assigned_response_timeout_ms;
+        receipt.caller.player == job.caller.token.player && receipt.caller.handle == job.caller.token.handle;
+}
+
+constexpr bool confirmed_submission(const IncidentReceipt& receipt, const Response& job, std::uint32_t now) {
+    return same_submission(receipt, job) && now - receipt.published < dispatch_write_timeout_ms;
 }
 
 constexpr int requested_actual_tier(int attempted, bool officer_loss, unsigned assigned, std::uint32_t waiting_ms) {
@@ -797,8 +837,7 @@ bool inspect_units(std::uintptr_t base, const Response& job, Units& units) {
         const auto size = guarded_ammo_vm<std::int32_t>(base, itemset_size, itemset);
         if (size < 0 || size > 256) return false;
         const auto caller_car = occupied_vehicle(base, job.caller.ped);
-        Position suspect_at{};
-        const auto suspect_position_valid = read_position(job.suspect.entity, suspect_at);
+        const auto suspect_at = job.suspect.position;
         for (int i = 0; i < size && units.count < max_patrols; ++i) {
             const auto item = guarded_ammo_vm<std::int32_t>(base, indexed_item, i, itemset);
             if (!item) continue;
@@ -814,12 +853,12 @@ bool inspect_units(std::uintptr_t base, const Response& job, Units& units) {
             unit.ref = ped;
             unit.entity = entity;
             unit.seated = guarded_ammo_vm<std::uint8_t>(base, in_vehicle, ped.a, ped.b, 0u, 0u, 0u) != 0;
-            unit.directed_at_suspect = !unit.seated && target == job.suspect.entity && suspect_position_valid &&
-                distance_squared(unit.position, suspect_at) <= arrival_radius * arrival_radius &&
+            unit.fighting_suspect = target == job.suspect.entity &&
                 guarded_ammo_vm<std::uint8_t>(base, in_combat, ped.a, ped.b, suspect.a, suspect.b);
+            unit.directed_at_suspect = !unit.seated && unit.fighting_suspect &&
+                distance_squared(unit.position, suspect_at) <= arrival_radius * arrival_radius;
             sample_road_vehicle(base, ped, unit);
-            unit.distance = std::sqrt(distance_squared(unit.position,
-                suspect_position_valid ? suspect_at : job.suspect.position));
+            unit.distance = std::sqrt(distance_squared(unit.position, suspect_at));
             units.patrols[units.count++] = unit;
         }
         return true;
@@ -831,17 +870,21 @@ bool inspect_units(std::uintptr_t base, const Response& job, Units& units) {
     }
 }
 
+Result finish_observation(const Response& job, Diagnostic why) {
+    const auto result = why == observation_lost ? uncertain :
+        (job.lifetime.responders_seen ? ready : end_response(job.phase));
+    return diagnose(why, clear_response(result, true));
+}
+
 Result missing_observation(Response& job, std::uint32_t now, Diagnostic why) {
     last_can_top_up.store(false, std::memory_order_relaxed);
     police_hud.interrupt();
     job.crews.clear_officers();
     last_crew_counts.store(job.crews.pack(), std::memory_order_relaxed);
-    if (!job.observation_missing) {
-        job.observation_missing = true;
-        job.missing_since = now;
-    }
-    if (!observation_grace_over(job.observation_missing, now, job.missing_since)) return diagnose(why, job.phase);
-    return diagnose(why, clear_response(end_response(job.phase), true));
+    last_unit_counts.store(0, std::memory_order_relaxed);
+    job.previous_count = 0;
+    if (!job.lifetime.lose_sample(now)) return diagnose(why, job.phase);
+    return finish_observation(job, observation_lost);
 }
 
 OfficerOrders* officer_orders(IncidentReceipt& receipt, const Patrol& officer) {
@@ -1033,9 +1076,22 @@ Diagnostic prepare_response_tier(std::uintptr_t base, const Response& job, std::
         ? response_tier_confirmed : response_tier_unverified;
 }
 
-bool still_in_this_fight(std::uintptr_t base, const Response& job, const Units& units) {
+bool officer_engagement(const Units& units, const HudObservation& hud, bool roster_valid) {
+    for (unsigned i = 0; i < units.count; ++i) {
+        if (units.patrols[i].fighting_suspect) return true;
+    }
+    if (roster_valid) {
+        for (unsigned i = 0; i < hud.assigned; ++i) {
+            const auto& officer = hud.officers[i];
+            if (!officer.dead && officer.last_live_sample == hud.sample && officer.fighting) return true;
+        }
+    }
+    return false;
+}
+
+bool still_in_this_fight(std::uintptr_t base, const Response& job, const Units& units, bool roster_valid) {
+    if (officer_engagement(units, police_hud, roster_valid)) return true;
     const auto& suspect = job.suspect;
-    if (attacking(base, job.caller, suspect, occupied_vehicle(base, job.caller.ped))) return true;
     const auto ref = suspect.ref;
     if (!suspect.entity || valid_ped(base, suspect.handle) != suspect.entity ||
         resolve_entity_ref(base, ref) != suspect.entity ||
@@ -1044,8 +1100,14 @@ bool still_in_this_fight(std::uintptr_t base, const Response& job, const Units& 
     if (!target || !guarded_ammo_vm<std::uint8_t>(base, in_combat, ref.a, ref.b, Cell{}, Cell{})) return false;
     for (unsigned i = 0; i < units.count; ++i) {
         const auto& unit = units.patrols[i];
-        if (unit.on_scene && (target == unit.entity ||
-            (unit.vehicle && valid_entity(base, unit.vehicle, vehicle_kind) == target))) return true;
+        if (target == unit.entity || (unit.vehicle && valid_entity(base, unit.vehicle, vehicle_kind) == target)) return true;
+    }
+    if (roster_valid) {
+        for (unsigned i = 0; i < police_hud.assigned; ++i) {
+            const auto& officer = police_hud.officers[i];
+            if (officer.dead || officer.last_live_sample != police_hud.sample) continue;
+            if (target == officer.identity.entity || target == occupied_vehicle(base, officer.identity.ref)) return true;
+        }
     }
     return false;
 }
@@ -1059,18 +1121,23 @@ constexpr bool matches_casualty_readback(const IncidentReceipt& receipt, const A
         actual.tier == casualty_response_tier && actual.score == receipt.casualty_score_requested;
 }
 
-bool read_actual_dispatch(std::uintptr_t incident, const Response& job, ActualDispatch& actual) {
-    // 原生派遣读取主槽的实际等级。各辖区的其他槽位使用独立配置。
-    constexpr std::uintptr_t tier_at = 0xB224, score_at = 0xB1F0, slot_at = 0xB238;
+bool matches_incident_entry(std::uintptr_t incident, const Response& job) {
     constexpr std::uintptr_t suspect_at = 0x2A78, jurisdiction_at = 0x2B50, kind_at = 0x2B58, id_at = 0x2C2C;
-    if (!incident || incident > UINTPTR_MAX - slot_at - sizeof(std::uint32_t) ||
+    if (!incident || incident > UINTPTR_MAX - id_at - sizeof(std::uint32_t) ||
         job.incident < 0 || !job.suspect.handle) return false;
-    std::int32_t id{}, kind{}, slot{};
+    std::int32_t id{}, kind{};
     std::uint32_t entry_suspect{}, entry_jurisdiction{};
     return read_game_value(incident + id_at, id) && id == job.incident &&
         read_game_value(incident + kind_at, kind) && kind == 1 &&
         read_game_value(incident + jurisdiction_at, entry_jurisdiction) && entry_jurisdiction == job.jurisdiction &&
-        read_game_value(incident + suspect_at, entry_suspect) && entry_suspect == job.suspect.handle &&
+        read_game_value(incident + suspect_at, entry_suspect) && entry_suspect == job.suspect.handle;
+}
+
+bool read_actual_dispatch(std::uintptr_t incident, const Response& job, ActualDispatch& actual) {
+    // 原生派遣读取主槽的实际等级。各辖区的其他槽位使用独立配置。
+    constexpr std::uintptr_t tier_at = 0xB224, score_at = 0xB1F0, slot_at = 0xB238;
+    std::int32_t slot{};
+    return incident <= UINTPTR_MAX - slot_at - sizeof(std::uint32_t) && matches_incident_entry(incident, job) &&
         read_game_value(incident + slot_at, slot) && slot == 0 &&
         read_game_value(incident + score_at, actual.score) && actual.score >= 0 &&
         read_game_value(incident + tier_at, actual.tier) && actual.tier >= 0;
@@ -1124,25 +1191,26 @@ bool observe_hud_roster(std::uintptr_t base, const Response& job, const Units& u
     auto& hud = police_hud;
     if (!verified_hud_roster.load(std::memory_order_relaxed) || !hud.scene.same(hud_case(job))) return false;
     const auto ref = job.suspect.ref;
-    if (jurisdiction_of(base, ref) != job.jurisdiction ||
-        classify_incident(lookup_incident(base, ref, job.jurisdiction), job.incident) != Association::matched)
-        return false;
-    const auto incident = checked_function<std::uintptr_t (*)(std::int32_t)>(base, incident_from_id.rva)(job.incident);
+    const auto lookup = checked_function<std::uintptr_t (*)(std::int32_t)>(base, incident_from_id.rva);
+    const auto incident = lookup(job.incident);
+    // 嫌疑人索引短时丢失时，仅核验并读取原案号的名单。
+    if (!matches_incident_entry(incident, job)) return false;
     ActualDispatch dispatch{};
-    if (!read_actual_dispatch(incident, job, dispatch)) return false;
-    const auto tier = read_incident_tier(base, job.incident, actual_tier_info_offset);
-    if (tier != dispatch.tier || tier > 5) return false;
-    hud.actual_tier = tier;
-    Position suspect_at{};
+    const auto tier_verified = read_actual_dispatch(incident, job, dispatch) && dispatch.tier <= 5 &&
+        read_incident_tier(base, job.incident, actual_tier_info_offset) == dispatch.tier;
+    if (tier_verified) hud.actual_tier = dispatch.tier;
+    const auto suspect_at = job.suspect.position;
     const auto can_read_death = verified_death_readback.load(std::memory_order_relaxed);
     // 01BF27DD 把 04FD53C0 的时钟写入死亡时间字段。这个时钟独立于 GET_GAME_TIMER。
     const auto death_now = can_read_death ? checked_function<std::uint32_t (*)()>(base, death_clock.rva)() : 0;
     IncidentRoster roster{};
-    if (!read_position(job.suspect.entity, suspect_at) || !read_incident_roster(base, job, roster) ||
+    if (!read_incident_roster(base, job, roster) || lookup(job.incident) != incident ||
+        !matches_incident_entry(incident, job) ||
         !hud.begin_sample(hud_case(job), now, death_now)) return false;
 
     // 菜单建案的前两级已核实为道路巡逻。较高级和外部警情按实际分类证据另行识别。
-    const auto can_classify_regular = tier <= max_reinforcement_tier && confirmed_submission(last_submission, job, now) &&
+    const auto can_classify_regular = tier_verified && dispatch.tier <= max_reinforcement_tier &&
+        same_submission(last_submission, job) &&
         verified_police_group.load(std::memory_order_relaxed);
     bool positions_valid = true;
     for (unsigned i = 0; i < roster.count; ++i) {
@@ -1162,10 +1230,10 @@ bool observe_hud_roster(std::uintptr_t base, const Response& job, const Units& u
         bool fighting = false;
         for (unsigned j = 0; j < units.count && !fighting; ++j) {
             const auto& officer = units.patrols[j];
-            fighting = officer.directed_at_suspect &&
+            fighting = officer.fighting_suspect &&
                 member.same({officer.entity, officer.ref, officer.driver});
         }
-        if (on_scene && !fighting) {
+        if (!fighting) {
             fighting = checked_target(base, ped, member.handle) == job.suspect.entity &&
                 guarded_ammo_vm<std::uint8_t>(base, in_combat, ped.a, ped.b, ref.a, ref.b) != 0;
         }
@@ -1213,7 +1281,7 @@ int verified_dispatch_threshold(std::uintptr_t base, const ActualDispatch& befor
 }
 
 Diagnostic adjust_actual_dispatch(std::uintptr_t base, const Response& job, const Units& units,
-                                  std::uint32_t now, bool explicit_top_up, bool roster_valid) {
+                                   std::uint32_t now, bool explicit_top_up, bool roster_valid, bool fight_active) {
     auto& receipt = last_submission;
     if (!verified_actual_tier.load(std::memory_order_relaxed) || !confirmed_submission(receipt, job, now)) return idle;
     const auto readback = receipt.dispatch_readback_pending;
@@ -1232,7 +1300,6 @@ Diagnostic adjust_actual_dispatch(std::uintptr_t base, const Response& job, cons
     bool offer = !readback && job.crews.scene.valid() && !job.crews.full() && game_foreground();
     if ((!readback && !automatic && !offer) || !same_resource_player(base, job.caller) || wanted(base, job.caller) != 0)
         return idle;
-    const auto fight_active = still_in_this_fight(base, job, units);
     offer = offer && fight_active;
     if (!fight_active && !recent_officer_loss(receipt, now) && !casualty_readback) return idle;
 
@@ -1313,7 +1380,8 @@ constexpr HudPhase casualty_progress(unsigned deaths, int attempted, int actual,
     return elapsed < reinforcement_wait_ms ? HudPhase::reinforcement : HudPhase::unconfirmed;
 }
 
-Diagnostic engage_responders(std::uintptr_t base, const Response& job, const Units& units, std::uint32_t now) {
+Diagnostic engage_responders(std::uintptr_t base, const Response& job, const Units& units, std::uint32_t now,
+                            bool fight_active) {
     if (!confirmed_submission(last_submission, job, now) || !verified_combat_task.load(std::memory_order_relaxed) ||
         !same_resource_player(base, job.caller) || wanted(base, job.caller) != 0) return idle;
 
@@ -1326,7 +1394,6 @@ Diagnostic engage_responders(std::uintptr_t base, const Response& job, const Uni
     if (!read_position(job.suspect.entity, suspect_at) || !read_position(job.caller.entity, player_at) ||
         distance_squared(player_at, suspect_at) > scan_radius * scan_radius) return idle;
     const auto caller_car = occupied_vehicle(base, job.caller.ped);
-    const auto fight_active = still_in_this_fight(base, job, units);
     const auto score = guarded_ammo_vm<std::int32_t>(base, wanted_score, job.caller.ped.a, job.caller.ped.b);
     if (score < 0) return idle;
     Diagnostic outcome = idle;
@@ -1376,30 +1443,29 @@ Result poll(std::uintptr_t base, std::uint32_t now, bool explicit_top_up) {
     if (level != 0) return diagnose(wanted_not_zero, clear_response(level > 0 ? player_wanted : uncertain));
     const auto elapsed = now - job.sampled;
     if (elapsed < sample_ms && !explicit_top_up) return job.phase;
+    job.sampled = now;
     last_can_top_up.store(false, std::memory_order_relaxed);
     const auto ref = job.suspect.ref;
-    const auto own_incident = confirmed_submission(last_submission, job, now);
-    const auto timeout = (job.responders_seen || (own_incident && last_submission.reinforced))
-        ? assigned_response_timeout_ms : response_timeout_ms;
     if (valid_ped(base, job.suspect.handle) != job.suspect.entity ||
         resolve_entity_ref(base, ref) != job.suspect.entity)
-        return diagnose(observation_finished, clear_response(end_response(job.phase)));
-    if (now - job.started >= timeout || guarded_ammo_vm<std::uint8_t>(base, waypoint_detail::dead_or_dying, ref.a, ref.b, 0u))
-        return diagnose(observation_finished, clear_response(end_response(job.phase), true));
+        return missing_observation(job, now, suspect_unreadable);
+    if (guarded_ammo_vm<std::uint8_t>(base, waypoint_detail::dead_or_dying, ref.a, ref.b, 0u))
+        return finish_observation(job, suspect_dead);
     const auto jurisdiction = jurisdiction_of(base, ref);
-    if (jurisdiction != job.jurisdiction)
-        return diagnose(jurisdiction_changed, clear_response(end_response(job.phase)));
-    const auto incident = classify_incident(lookup_incident(base, ref, job.jurisdiction), job.incident);
-    if (incident == Association::conflict) return diagnose(observation_finished, clear_response(end_response(job.phase)));
-    if (incident != Association::matched) return missing_observation(job, now, incident_unverified);
+    if (jurisdiction != job.jurisdiction) {
+        if (!jurisdiction) return missing_observation(job, now, incident_unverified);
+        return finish_observation(job, jurisdiction_changed);
+    }
+    const auto found = lookup_incident(base, ref, job.jurisdiction);
+    if (different_incident(found, job.incident)) return finish_observation(job, incident_replaced);
+    const auto matched = classify_incident(found, job.incident) == Association::matched;
+    Position suspect_at{};
+    if (!read_position(job.suspect.entity, suspect_at)) return missing_observation(job, now, invalid_scene);
+    job.suspect.position = suspect_at;
 
-    const auto priority = prepare_response_tier(base, job, now);
-    if (priority == wanted_changed) return diagnose(priority, clear_response(uncertain));
-    if (priority != idle && !explicit_top_up) return diagnose(priority, job.phase);
     Units units{};
-    if (!inspect_units(base, job, units)) return missing_observation(job, now, units_unreadable);
-    job.responders_seen = job.responders_seen || units.count != 0;
-    job.sampled = now;
+    const auto units_valid = matched && inspect_units(base, job, units);
+    bool approaching = false;
     std::uint32_t present{};
     for (unsigned i = 0; i < units.count; ++i) {
         auto& patrol = units.patrols[i];
@@ -1409,18 +1475,43 @@ Result poll(std::uintptr_t base, std::uint32_t now, bool explicit_top_up) {
             const auto& previous = job.previous[j];
             patrol.on_scene = patrol.on_scene || confirm_on_scene(previous, patrol, elapsed);
             patrol.stationary = patrol.stationary || stopped_at_scene(previous, patrol, elapsed);
-            if (job.phase != arrived) job.phase = observe_patrol(job.phase, previous, patrol, elapsed);
+            approaching = approaching || observe_patrol(accepted, previous, patrol, elapsed) == driving;
         }
         if (patrol.on_scene && !present) present = patrol.driver;
     }
-    last_unit_counts.store(unit_counts(units), std::memory_order_relaxed);
-    observe_crews(base, job, units, elapsed);
     const auto previous_deaths = police_hud.confirmed_dead;
     const auto roster_valid = observe_hud_roster(base, job, units, now);
-    job.responders_seen = job.responders_seen || police_hud.assigned != 0;
+    const auto own_incident = same_submission(last_submission, job);
+    // 尸体已通过独立核验，即使同批次另一名活警员位置缺测也保留该阵亡。
     if (own_incident) last_submission.remember_confirmed_loss(previous_deaths, police_hud.confirmed_dead, now);
-    const auto reinforcement = adjust_actual_dispatch(base, job, units, now, explicit_top_up, roster_valid);
+    if (!units_valid && !roster_valid)
+        return missing_observation(job, now, matched ? units_unreadable : incident_unverified);
+    if (!present && roster_valid) {
+        for (unsigned i = 0; i < police_hud.assigned && !present; ++i) {
+            const auto& officer = police_hud.officers[i];
+            if (!officer.dead && officer.last_live_sample == police_hud.sample && officer.on_scene)
+                present = officer.identity.handle;
+        }
+    }
+    const auto responders_fighting = still_in_this_fight(base, job, units, roster_valid);
+    const auto assigned = units.count || (roster_valid && police_hud.assigned);
+    const auto finished = job.lifetime.observe(now, job.started, assigned, approaching, responders_fighting);
+    if (finished != idle) return finish_observation(job, finished);
+
+    last_unit_counts.store(unit_counts(units), std::memory_order_relaxed);
+    observe_crews(base, job, units, elapsed);
+    // 案号名单可续期，原生写入还需通过嫌疑人索引和现有权限校验。
+    const auto priority = units_valid ? prepare_response_tier(base, job, now) : idle;
+    if (priority == wanted_changed) return diagnose(priority, clear_response(uncertain));
+    const auto may_adjust = units_valid && (priority == idle || explicit_top_up);
+    const auto fight_active = responders_fighting ||
+        (may_adjust && attacking(base, job.caller, job.suspect, occupied_vehicle(base, job.caller.ped)));
+    const auto reinforcement = may_adjust ?
+        adjust_actual_dispatch(base, job, units, now, explicit_top_up, roster_valid, fight_active) : idle;
     if (reinforcement == wanted_changed) return diagnose(reinforcement, clear_response(uncertain));
+    if (present) job.phase = arrived;
+    else if (approaching || (job.phase == driving && units.count)) job.phase = driving;
+    else job.phase = accepted;
     if (roster_valid) {
         const auto progress = casualty_progress(police_hud.confirmed_dead, own_incident ? last_submission.actual_tier_attempted : 0,
             police_hud.actual_tier, own_incident && last_submission.dispatch_readback_pending,
@@ -1435,29 +1526,18 @@ Result poll(std::uintptr_t base, std::uint32_t now, bool explicit_top_up) {
     std::memcpy(job.previous, units.patrols, sizeof(job.previous));
     job.previous_count = units.count;
     if (present) {
-        job.observation_missing = false;
         job.arrived_officer = present;
-        const auto engagement = engage_responders(base, job, units, now);
+        const auto engagement = may_adjust ? engage_responders(base, job, units, now, fight_active) : idle;
         if (engagement == wanted_changed) return diagnose(engagement, clear_response(uncertain));
-        if (reinforcement != idle) return diagnose(reinforcement, job.phase = arrived);
-        return diagnose(engagement == idle ? officer_present : engagement, job.phase = arrived);
+        if (reinforcement != idle) return diagnose(reinforcement, arrived);
+        if (priority != idle) return diagnose(priority, arrived);
+        return diagnose(engagement == idle ? officer_present : engagement, arrived);
     }
-    if (job.phase == arrived) {
-        if (own_incident && (recent_officer_loss(last_submission, now) ||
-            (last_submission.reinforced && still_in_this_fight(base, job, units)))) {
-            job.phase = accepted;
-            job.arrived_officer = 0;
-        } else if (reinforcement == idle && !roster_valid) {
-            return missing_observation(job, now, officer_departed);
-        } else {
-            job.phase = accepted;
-            job.arrived_officer = 0;
-        }
-    }
+    job.arrived_officer = 0;
     if (reinforcement != idle) return diagnose(reinforcement, job.phase);
-    job.observation_missing = false;
+    if (priority != idle) return diagnose(priority, job.phase);
     if (job.phase == driving) return diagnose(patrol_driving, driving);
-    return diagnose(units.count ? responders_assigned : waiting_for_responders, accepted);
+    return diagnose(assigned ? responders_assigned : waiting_for_responders, accepted);
 }
 
 bool supports(std::uintptr_t base) {
@@ -1497,6 +1577,11 @@ bool supports(std::uintptr_t base) {
 }
 
 Result step_locked(std::uintptr_t base, Request request) {
+    if (request == Request::withdraw) {
+        last_submission = {};
+        last_unit_counts.store(0, std::memory_order_relaxed);
+        return diagnose(response_withdrawn, clear_response(ready));
+    }
     if (guarded_ammo_vm<int>(base, script_id) <= 0 || guarded_ammo_vm<std::uint8_t>(base, network_script)) {
         return diagnose(inactive_gameplay, clear_response(inactive_gameplay_result(response.stage)));
     }
@@ -1558,7 +1643,7 @@ extern "C" int mandy_v24_police_step(std::uintptr_t base, int request) noexcept 
         last_can_top_up.store(false, std::memory_order_relaxed);
         return diagnose(diagnostic, result);
     };
-    if (!supports(base) || request < 0 || request > static_cast<int>(Request::top_up)) {
+    if (!supports(base) || request < 0 || request > static_cast<int>(Request::withdraw)) {
         last_police_hud.store(0, std::memory_order_release);
         return unavailable_top_up(interface_unavailable, unsupported);
     }
@@ -1583,7 +1668,7 @@ extern "C" int mandy_v24_police_step(std::uintptr_t base, int request) noexcept 
         has_request_frame = false;
         report_unconfirmed = false;
     }
-    if (response.stage == RequestStage::idle && !may_start(command, response.stage)) {
+    if (response.stage == RequestStage::idle && !may_start(command, response.stage) && command != Request::withdraw) {
         last_police_hud.store(0, std::memory_order_release);
         return unavailable_top_up(idle, police_v24::ready);
     }
@@ -1593,7 +1678,8 @@ extern "C" int mandy_v24_police_step(std::uintptr_t base, int request) noexcept 
     if (stack < low || stack >= high || stack - low < 24576) return unavailable_top_up(stack_unavailable, retry);
     __try {
         if (ammo_thread_id() == UINT32_MAX) return unavailable_top_up(wrong_thread, retry);
-        if (!gameplay_unpaused(base) || (request && !game_foreground())) return unavailable_top_up(inactive_gameplay, retry);
+        if (command != Request::withdraw && (!gameplay_unpaused(base) || (request && !game_foreground())))
+            return unavailable_top_up(inactive_gameplay, retry);
         const auto result = with_ammo_lock(base, [&] { return step_locked(base, command); });
         return publish(ammo_lock_usable() ? result : diagnose(lock_unavailable, clear_response(uncertain)));
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -1608,6 +1694,64 @@ extern "C" int mandy_v24_police_step(std::uintptr_t base, int request) noexcept 
 
 extern "C" int mandy_v24_police_test() noexcept {
     using namespace police_v24;
+    {
+        CaseLifetime waiting{};
+        constexpr std::uint32_t started = 50;
+        if (waiting.observe(started + response_timeout_ms - 1, started, false, false, false) != idle ||
+            waiting.observe(started + response_timeout_ms, started, false, false, false) != initial_response_expired)
+            return __LINE__;
+
+        CaseLifetime approaching{};
+        const auto first_response = started + response_timeout_ms - 1;
+        if (approaching.observe(first_response, started, true, false, false) != idle ||
+            approaching.observe(first_response + assigned_response_timeout_ms, started, true, true, false) != idle ||
+            approaching.observe(first_response + 2 * assigned_response_timeout_ms, started, true, false, false) !=
+                engagement_expired) return __LINE__;
+
+        CaseLifetime engaging{};
+        constexpr std::uint32_t prolonged_fight = dispatch_write_timeout_ms + 100;
+        if (engaging.observe(100, started, true, false, true) != idle ||
+            engaging.observe(prolonged_fight, started, true, false, true) != idle ||
+            engaging.observe(prolonged_fight + disengagement_timeout_ms - 1, started, true, false, false) != idle ||
+            engaging.observe(prolonged_fight + disengagement_timeout_ms, started, true, false, false) !=
+                engagement_expired) return __LINE__;
+
+        CaseLifetime interrupted{};
+        if (interrupted.lose_sample(100) || interrupted.lose_sample(2100) ||
+            interrupted.observe(3000, started, true, false, true) != idle || interrupted.lose_sample(4000) ||
+            interrupted.lose_sample(4000 + observation_loss_timeout_ms - 1) ||
+            !interrupted.lose_sample(4000 + observation_loss_timeout_ms)) return __LINE__;
+        CaseLifetime recovering{};
+        if (recovering.observe(100, started, true, false, true) != idle || recovering.lose_sample(20100) ||
+            recovering.observe(31100, started, true, false, false) != idle ||
+            recovering.observe(41099, started, true, false, false) != idle ||
+            recovering.observe(41100, started, true, false, false) != engagement_expired) return __LINE__;
+        CaseLifetime wraps{};
+        constexpr auto first_missing = UINT32_MAX - 100;
+        if (wraps.lose_sample(first_missing) || wraps.lose_sample(2) ||
+            !wraps.lose_sample(first_missing + observation_loss_timeout_ms)) return __LINE__;
+
+        if (different_incident({-1, -1}, 7) || different_incident({7, -1}, 7) ||
+            different_incident({-1, 7}, 7) || !different_incident({7, 10}, 7) ||
+            !different_incident({10, -1}, 7)) return __LINE__;
+
+        Units sample{};
+        HudObservation roster{};
+        sample.count = 1;
+        sample.patrols[0].fighting_suspect = true;
+        sample.patrols[0].distance = arrival_radius + 15;
+        if (!officer_engagement(sample, roster, false)) return __LINE__;
+        sample.patrols[0].fighting_suspect = false;
+        roster.sample = 2;
+        roster.assigned = 1;
+        roster.officers[0].last_live_sample = 1;
+        roster.officers[0].fighting = true;
+        if (officer_engagement(sample, roster, true)) return __LINE__;
+        roster.officers[0].last_live_sample = roster.sample;
+        if (!officer_engagement(sample, roster, true) || officer_engagement(sample, roster, false)) return __LINE__;
+        roster.officers[0].dead = true;
+        if (officer_engagement(sample, roster, true)) return __LINE__;
+    }
     {
         const HudCase scene{12, 7, {100, 11}, {200, {31, 32}, 21}};
         auto another_case = scene;
@@ -1689,6 +1833,7 @@ extern "C" int mandy_v24_police_test() noexcept {
         if (!hud.begin_sample(scene, 1400, 9400)) return __LINE__;
         hud.observe_alive(departed, OfficerKind::regular, false, true, 0);
         hud.finish_sample(2, false, false);
+        if (hud.pack() != 0xBA00000100010001ull) return __LINE__;
         if (!hud.begin_sample(scene, 1800, 9800)) return __LINE__;
         // 远处仍在交战且仍列名的警员离场后，尸体位置不能恢复其阵亡资格。
         if (hud.observe_death(departed, true, 9700, true, false) ||
@@ -1812,7 +1957,8 @@ extern "C" int mandy_v24_police_test() noexcept {
     engagement.suspect.ref = {5, 6};
     const IncidentReceipt own{12, 34, 500, {5, 6}, engagement.caller.token};
     if (!confirmed_submission(own, engagement, 1000) ||
-        confirmed_submission(own, engagement, 500 + assigned_response_timeout_ms)) return __LINE__;
+        confirmed_submission(own, engagement, 500 + dispatch_write_timeout_ms) || !same_submission(own, engagement))
+        return __LINE__;
     engagement.suspect.ref.b = 7;
     if (confirmed_submission(own, engagement, 1000)) return __LINE__;
     if (requested_actual_tier(0, false, 4, 0) != 1 ||
@@ -1889,8 +2035,6 @@ extern "C" int mandy_v24_police_test() noexcept {
         !confirm_on_scene({}, engaging, 400) || confirm_on_scene({}, on_foot, 400) ||
         confirm_on_scene(approaching, near_scene, 400) || confirm_on_scene(near_scene, car_sample(2, 15), 400) ||
         confirm_on_scene(other_officer, near_scene, 400) || confirm_on_scene(near_scene, near_scene, 1700)) return __LINE__;
-    if (observation_grace_over(false, 2000, 0) || observation_grace_over(true, 1699, 100) ||
-        !observation_grace_over(true, 1700, 100) || observation_grace_over(true, 2, UINT32_MAX)) return __LINE__;
     float components[]{1.0f, 2.0f, 3.0f};
     std::int16_t sectors[]{2, -3};
     std::uint8_t coordinates[0x80]{};
@@ -1937,5 +2081,17 @@ extern "C" int mandy_v24_police_test() noexcept {
         source.a != 7 || source.b != 8 || victim.a != 9 || victim.b != 10 || coords.x != 1 ||
         coords.y != 2 || coords.z != 3 || crime != 0x201B821Eu || level != 2 ||
         !report.bytes[0x92] || !report.bytes[0x97] || !report.bytes[0x9A] || !report.bytes[0x9D]) return __LINE__;
+    response.stage = RequestStage::observing;
+    response.incident = 12;
+    police_hud.begin({12, 7, {100, 11}, {200, {31, 32}, 21}});
+    last_submission.id = response.incident;
+    last_can_top_up.store(true, std::memory_order_relaxed);
+    report_unconfirmed = true;
+    const auto withdrawn = step_locked(0, Request::withdraw);
+    const auto kept_report_guard = report_unconfirmed;
+    report_unconfirmed = false;
+    if (withdrawn != police_v24::ready || response.stage != RequestStage::idle || police_hud.pack() ||
+        last_submission.id >= 0 || last_can_top_up.load(std::memory_order_relaxed) || !kept_report_guard ||
+        mandy_v24_police_diagnostics() != response_withdrawn) return __LINE__;
     return 0;
 }

@@ -18,7 +18,7 @@ fn decode_hud(packed: u64) -> Option<PoliceHud> {
         || tier > 5
         || dead > dispatched
         || u16::from(patrol) + u16::from(armored) + u16::from(air) > u16::from(dispatched)
-        || (live && (arrived > dispatched - dead || fighting > arrived))
+        || (live && arrived.max(fighting) > dispatched - dead)
     {
         return None;
     }
@@ -97,6 +97,10 @@ impl Status {
             self,
             Self::Verifying | Self::Dispatched | Self::EnRoute | Self::Arrived
         )
+    }
+
+    pub(super) fn can_withdraw(self) -> bool {
+        self.active()
     }
 
     pub(super) fn actionable(self) -> bool {
@@ -221,6 +225,7 @@ enum Task {
     Probe,
     Submit,
     Monitor,
+    Withdraw,
 }
 
 struct Job {
@@ -282,16 +287,34 @@ impl Queue {
         self.status
     }
 
+    fn withdraw(&mut self, now: Instant) -> bool {
+        if !self.status.can_withdraw() || self.withdrawing() {
+            return false;
+        }
+        self.top_up = false;
+        self.job = Some(Job::new(Task::Withdraw, now));
+        true
+    }
+
+    fn withdrawing(&self) -> bool {
+        self.job.as_ref().is_some_and(|job| job.task == Task::Withdraw)
+    }
+
     fn expire(&mut self, now: Instant) {
         if self
             .job
             .as_ref()
             .is_some_and(|job| job.expires.is_some_and(|at| at <= now))
         {
-            self.job = None;
-            self.status = Status::Unconfirmed;
-            self.hud = None;
-            tracing::info!("mandymenu: police script round timed out");
+            if self.withdrawing() {
+                self.job = Some(Job::new(Task::Monitor, now));
+                tracing::info!("mandymenu: police withdrawal timed out, monitoring resumed");
+            } else {
+                self.job = None;
+                self.status = Status::Unconfirmed;
+                self.hud = None;
+                tracing::info!("mandymenu: police script round timed out");
+            }
         }
     }
 
@@ -381,6 +404,22 @@ pub(super) fn request(state: &mut State, base: usize) {
     set_status(&mut state.v3, status, queue.crews, true);
 }
 
+pub(super) fn request_withdraw(state: &mut State, base: usize) {
+    if !state.v3.focused || base == 0 || !SCRIPT.hooked.load(Ordering::Relaxed) {
+        return;
+    }
+    let Ok(mut queue) = QUEUE.try_lock() else {
+        return;
+    };
+    queue.reset_title(base);
+    if queue.withdraw(Instant::now()) {
+        publish(&queue);
+        state.v3.police_withdrawing = true;
+        state.v3.revise();
+        state.v3.notice("正在撤回本次警援。", "Withdrawing police support.");
+    }
+}
+
 fn set_status(menu: &mut Menu, status: Status, crews: Option<CrewProgress>, announce: bool) {
     if menu.police_status != status || menu.police_crews != crews {
         menu.police_status = status;
@@ -394,7 +433,7 @@ fn set_status(menu: &mut Menu, status: Status, crews: Option<CrewProgress>, anno
 }
 
 pub(super) fn finish_tick(state: &mut State, base: usize, focused: bool) {
-    let world_open = state.open && focused && state.v3.nav.category == Some(6);
+    let police_open = state.open && focused && matches!(state.v3.nav.category, Some(6 | POLICE_TAB));
     let Ok(mut queue) = QUEUE.try_lock() else {
         return;
     };
@@ -403,7 +442,7 @@ pub(super) fn finish_tick(state: &mut State, base: usize, focused: bool) {
     queue.expire(now);
     if queue.status == Status::Checking
         && queue.job.is_none()
-        && world_open
+        && police_open
         && base != 0
         && SCRIPT.hooked.load(Ordering::Relaxed)
     {
@@ -413,11 +452,27 @@ pub(super) fn finish_tick(state: &mut State, base: usize, focused: bool) {
     let status = queue.status;
     let crews = queue.crews;
     let hud = queue.display_hud(now);
+    let withdrawing = queue.withdrawing();
+    let withdrawal_finished = state.v3.police_withdrawing && !withdrawing;
     drop(queue);
+    if hud != state.v3.police_hud || withdrawing != state.v3.police_withdrawing {
+        state.v3.police_hud = hud;
+        state.v3.police_withdrawing = withdrawing;
+        if police_open {
+            state.v3.revise();
+        }
+    }
     crate::overlay::publish_police_hud(hud, state.v3.prefs.english);
     if status != state.v3.police_status || crews != state.v3.police_crews {
-        let announce = world_open || state.v3.toast_until.is_some();
+        let announce = !withdrawal_finished && (police_open || state.v3.toast_until.is_some());
         set_status(&mut state.v3, status, crews, announce);
+    }
+    if withdrawal_finished {
+        if status.active() {
+            state.v3.notice("未确认撤回，继续跟踪本案。", "Withdrawal unconfirmed. Incident tracking continues.");
+        } else {
+            state.v3.notice("已结束本次警援跟踪。", "Police support tracking ended.");
+        }
     }
 }
 
@@ -445,6 +500,7 @@ pub(in super::super) fn script_tick(base: usize) {
     let request = match task {
         Task::Submit => 1,
         Task::Monitor if queue.top_up => 2,
+        Task::Withdraw => 3,
         _ => 0,
     };
     // SAFETY: 本函数仅由经过栈检查的游戏脚本调度函数进入；C++ 复核构建及当前线程。
@@ -483,6 +539,30 @@ pub(in super::super) fn script_tick(base: usize) {
     }
 }
 
+pub(super) fn incident_status(menu: &Menu) -> (&'static str, &'static str) {
+    if menu.police_withdrawing {
+        return ("正在撤回", "Withdrawing");
+    }
+    let Some(hud) = menu.police_hud else {
+        return if menu.police_status == Status::Ready {
+            ("待命", "Standing by")
+        } else {
+            menu.police_status.label()
+        };
+    };
+    match hud.phase {
+        PoliceHudPhase::Requesting => ("正在请求", "Requesting"),
+        PoliceHudPhase::EnRoute => ("正在赶赴", "En route"),
+        PoliceHudPhase::Arrived => ("警员在场", "Officers on scene"),
+        PoliceHudPhase::Engaging => ("接战中", "Engaging"),
+        PoliceHudPhase::Reinforcing if hud.fighting > 0 => ("接战 · 增援中", "Engaging · Reinforcing"),
+        PoliceHudPhase::Reinforcing => ("增援中", "Reinforcing"),
+        PoliceHudPhase::Stale => ("原生回读中断", "Native readback interrupted"),
+        PoliceHudPhase::Unavailable => ("等待巡逻单位", "Waiting for patrol units"),
+        PoliceHudPhase::Rappelling => ("正在索降", "Rappelling"),
+    }
+}
+
 pub(super) fn render(menu: &Menu) -> (Row, String) {
     let status = menu.police_status;
     let crews = menu.police_crews;
@@ -490,7 +570,8 @@ pub(super) fn render(menu: &Menu) -> (Row, String) {
     let row = Row {
         name: menu.tr("呼叫警援", "Request police support").into(),
         value: menu.tr(&zh, &en).into(),
-        enabled: status != Status::Checking && (status.actionable() || status.can_top_up(crews)),
+        enabled: !menu.police_withdrawing && status != Status::Checking
+            && (status.actionable() || status.can_top_up(crews)),
         on: false,
     };
     let (zh, en) = progress_detail(status, crews);
@@ -564,6 +645,8 @@ mod tests {
         assert_eq!((hud.patrol, hud.armored, hud.air), (5, 2, 0));
         assert!(decode_hud(sample ^ (1 << 63)).is_none());
         assert!(decode_hud(u64::from_le_bytes([4, 4, 5, 0, 4, 0, 0, 0xba])).is_none());
+        let distant = decode_hud(u64::from_le_bytes([1, 0, 1, 0, 1, 0, 0, 0xba])).unwrap();
+        assert_eq!((distant.arrived, distant.fighting), (0, 1));
         assert!(decode_hud(u64::from_le_bytes([4, 0, 0, 0, 4, 2, 0, 0x82])).is_none());
         assert!(decode_hud(u64::from_le_bytes([4, 0, 0, 0, 4, 0, 0, 0x86])).is_none());
         let stale = decode_hud(u64::from_le_bytes([4, 4, 4, 2, 4, 0, 0, 0xd2])).unwrap();
@@ -594,6 +677,27 @@ mod tests {
         assert!(queue.display_hud(now).is_none());
         queue.reset_title(1);
         assert!(queue.display_hud(now).is_none());
+    }
+
+    #[test]
+    fn withdrawal_keeps_the_hud_until_confirmed_and_can_retry() {
+        let mut queue = Queue::default();
+        let now = Instant::now();
+        assert!(!queue.withdraw(now));
+        queue.accept(Status::Arrived, now);
+        queue.record_hud(u64::from_le_bytes([4, 4, 3, 0, 4, 0, 0, 0xba]), now);
+        assert!(queue.withdraw(now));
+        assert!(!queue.withdraw(now));
+        assert_eq!(queue.submit(now), Status::Arrived);
+        assert_eq!(queue.display_hud(now).unwrap().fighting, 3);
+        let retry = now + Duration::from_secs(4);
+        queue.expire(retry);
+        assert!(!queue.withdrawing());
+        assert_eq!(queue.display_hud(retry).unwrap().phase, PoliceHudPhase::Stale);
+        assert!(queue.withdraw(retry));
+        queue.accept(Status::Ready, retry);
+        assert!(queue.display_hud(retry).is_none());
+        assert!(!queue.withdrawing());
     }
 
     #[test]

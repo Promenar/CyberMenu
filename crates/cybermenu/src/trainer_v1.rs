@@ -902,6 +902,13 @@ pub(super) fn activate(state: &mut State, entry: Entry) -> bool {
                 let weather = cycle_weather(menu.trainer.weather_index, key == "weather_prev");
                 submit_weather(menu, WeatherRequest::Manual(weather), label);
             } else {
+                if key == "dry_off" {
+                    for wet_key in ["wet_all", "wet_skin", "wet_hair", "wet_clothes"] {
+                        menu.trainer.extras.insert(wet_key, false);
+                        menu.trainer.sync(wet_key, false);
+                    }
+                    menu.save();
+                }
                 submit(menu, RUN, action_key(key), 0, label, None);
             }
         }

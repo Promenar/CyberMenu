@@ -451,6 +451,11 @@ struct GpsLootState {
 
     // 路线临时缓冲（避免占用脚本线程栈）
     RouteBuffer route_scratch{};
+
+    // 同帧脚本线程去重
+    std::uint32_t last_game_frame{};
+    std::uint32_t last_tick_flags{};
+    std::uint32_t last_loot_filter{0xFFFFFFFFu};
 };
 
 GpsLootState g_gl{};
@@ -1086,12 +1091,27 @@ inline int scan_locked(
         guarded_ammo_vm<std::uint8_t>(base, waypoint_detail::switching_player)) {
         return 0;
     }
+    const auto cur_frame = guarded_ammo_vm<std::uint32_t>(base, frame_count);
+    bool has_pending_city = false;
+    AcquireSRWLockShared(&g_city_lock);
+    has_pending_city = (g_city_q_count > 0);
+    ReleaseSRWLockShared(&g_city_lock);
+    if (!has_pending_city &&
+        flags == g_gl.last_tick_flags &&
+        loot_filter == g_gl.last_loot_filter &&
+        cur_frame != 0u &&
+        cur_frame == g_gl.last_game_frame) {
+        return 0;
+    }
     const auto me = player_token(base);
     if (!me.player || valid_ped(base, me.handle) != me.player) return 0;
     Position here{};
     if (!police_v24::read_position(me.player, here)) return 0;
     const auto me_ref = player(base);
     if (me_ref.empty()) return 0;
+    g_gl.last_game_frame = cur_frame;
+    g_gl.last_tick_flags = flags;
+    g_gl.last_loot_filter = loot_filter;
 
     const ULONGLONG now_ms = GetTickCount64();
 

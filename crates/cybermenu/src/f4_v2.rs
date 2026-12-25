@@ -4187,11 +4187,21 @@ pub(super) fn dispatch(
     if matches!(cmd, Some(Up | Down)) && mod_menu::move_window(&state.v3, old, cmd == Some(Down)) {
         return None;
     }
+    let hovered_bind = (cmd == Some(Bind))
+        .then(|| crate::overlay::hovered_target().and_then(Target::f4_index))
+        .flatten()
+        .filter(|&i| {
+            i < len
+                && !retired_squad_id(&sheet.rows[i].id)
+                && sheet.rows[i].key.is_some()
+                && sheet.rows[i].id != "auto_spawn_tracker"
+        });
     let picked = match cmd {
         Some(Up | Down) => move_selection(old, cmd == Some(Down), len),
         Some(First) => 0,
         Some(Last) => len - 1,
-        Some(Confirm | Left | Right | Bind) => old,
+        Some(Bind) => hovered_bind.unwrap_or(old),
+        Some(Confirm | Left | Right) => old,
         _ => match pointer?.target {
             Target::Pin(i)
             | Target::Key(i)
@@ -4222,7 +4232,7 @@ pub(super) fn dispatch(
     }
     if sheet.cursor.top != top {
         state.v3.revise();
-        if cmd != Some(First) && cmd != Some(Last) {
+        if cmd != Some(First) && cmd != Some(Last) && cmd != Some(Bind) {
             return None;
         }
     }
@@ -4237,7 +4247,14 @@ pub(super) fn dispatch(
     if mod_menu::dynamic_id(&link.id) && hit.is_none()
         && matches!(cmd, Some(Confirm | Left | Right | Bind))
         && !(cfg!(test) && base == 0)
-        && crate::overlay::painted_f4_row(picked).is_none_or(|(revision, id)| revision != state.v3.revision || id != link.id) {
+        && {
+            let painted = if hovered_bind.is_some() {
+                crate::overlay::painted_f4_row_at(picked)
+            } else {
+                crate::overlay::painted_f4_row(picked)
+            };
+            painted.is_none_or(|(revision, id)| revision != state.v3.revision || id != link.id)
+        } {
         state.v3.revise();
         return None;
     }
@@ -4812,14 +4829,47 @@ mod tests {
             tap(&mut st, &[0x7a], None);
             assert_eq!(st.v3.police_status, police::Status::Unsupported);
             assert!(st.open);
+            let tmp_dir = std::env::temp_dir().join(format!(
+                "cybermenu-bind-overwrite-{}",
+                std::process::id()
+            ));
+            let _ = std::fs::create_dir_all(&tmp_dir);
+            let prev_spawn_data = std::env::var_os("VICTORY_SPAWN_DATA");
+            unsafe { std::env::set_var("VICTORY_SPAWN_DATA", &tmp_dir); }
+
+            // 冲突快捷键在 F4 模式下允许直接覆盖保存，自动解除原占用功能并弹出提示
             tap(&mut st, &[0x4b], Some(Command::Bind));
+            let target_idx = st.v3.binding.unwrap().index;
             tap(&mut st, &[0x7a], None);
-            assert!(!render_editor(&st, st.v3.binding.unwrap()).buttons[BINDING_SAVE].1);
+            let ed = render_editor(&st, st.v3.binding.unwrap());
+            assert!(ed.buttons[BINDING_SAVE].1);
+            assert_eq!(ed.buttons[BINDING_SAVE].0, "替换并保存");
+            assert!(ed.message.contains("覆盖"));
             tap(&mut st, &[0x0d], Some(Command::Confirm));
-            assert!(st.v3.binding.unwrap().error.is_some());
+            assert!(st.v3.binding.is_none());
             let f11 = st.v3.bindings.index("police_support").unwrap();
-            assert_eq!(st.v3.bindings.get(f11).unwrap().to_string(), "F11");
+            assert_eq!(st.v3.bindings.get(f11), None);
+            assert_eq!(st.v3.bindings.get(target_idx).unwrap().to_string(), "F11");
+            let toast = st.v3.notice.as_ref().map(|(zh, _)| zh.as_str()).unwrap_or("");
+            assert!(toast.contains("快捷键已覆盖保存") && toast.contains("已解除"), "{toast}");
+
+            // K 键悬浮态优先于键盘高亮选中行；未悬浮或悬浮不可绑定行时回退键盘选中行
+            crate::overlay::set_hovered_target_for_test(Some(Target::Row(2)));
+            let rows = Sheet::new(&st).rows;
+            let expected_hover_key = rows[2].key.clone().unwrap();
+            tap(&mut st, &[0x4b], Some(Command::Bind));
+            assert_eq!(
+                st.v3.bindings.id(st.v3.binding.unwrap().index),
+                expected_hover_key
+            );
             close_binding(&mut st.v3);
+            crate::overlay::set_hovered_target_for_test(None);
+
+            match prev_spawn_data {
+                Some(v) => unsafe { std::env::set_var("VICTORY_SPAWN_DATA", v); },
+                None => unsafe { std::env::remove_var("VICTORY_SPAWN_DATA"); },
+            }
+            let _ = std::fs::remove_dir_all(&tmp_dir);
         });
     }
     #[test]
@@ -6074,26 +6124,67 @@ mod tests {
             f_c_ar.esp_theme = 0;
             crate::overlay::render_frame_png(&f_c_ar, &out_dir.join("d2d-theme-C-v5-ar-gps.png"), 1.0, false, Some(Target::Row(0))).unwrap();
 
-            // 玩家 → 战术机动与物理（Phase 3）
-            st.v3.prefs.dive_shoot = true;
+            // 玩家 → 战术机动与物理（Phase 3 精简后：人肉盾牌 / 趴地匍匐 / 八向移动 / 高空物理 / 主动假摔）
             st.v3.prefs.hostage_shield = true;
+            st.v3.prefs.prone_restored = true;
+            st.v3.prefs.dir_movement = true;
             click(&mut st, Target::Tab(PLAYER));
             click(&mut st, Target::Group(1));
             let mut f_c_tac = render_at(&st, 1080).unwrap();
             assert!(f_c_tac.rows.iter().all(|r| r.enabled), "Tactical movement rows must be enabled");
+            assert!(!f_c_tac.rows.iter().any(|r| r.name.contains("飞扑")));
             f_c_tac.menu_theme = crate::menu_d2d::THEME_VISOR;
             f_c_tac.esp_theme = 0;
             crate::overlay::render_frame_png(&f_c_tac, &out_dir.join("d2d-theme-C-v5-tactical.png"), 1.0, false, Some(Target::Row(0))).unwrap();
 
-            // 战术目镜 → 战斗义体（Phase 4 抓钩 & 超人神明模式）
-            st.v3.prefs.cyber_superman = true;
+            // 战术目镜 → 战斗义体（保留黑墙协议，确认抓钩/超人已移除）
             click(&mut st, Target::Tab(VISOR));
             click(&mut st, Target::Group(1));
             let mut f_c_cyber = render_at(&st, 1080).unwrap();
             assert!(f_c_cyber.rows.iter().all(|r| r.enabled), "Combat cyberware rows must be enabled");
+            assert_eq!(f_c_cyber.rows.len(), 2);
             f_c_cyber.menu_theme = crate::menu_d2d::THEME_VISOR;
             f_c_cyber.esp_theme = 2;
-            crate::overlay::render_frame_png(&f_c_cyber, &out_dir.join("d2d-theme-C-v5-cyberware.png"), 1.0, false, Some(Target::Row(2))).unwrap();
+            crate::overlay::render_frame_png(&f_c_cyber, &out_dir.join("d2d-theme-C-v5-cyberware.png"), 1.0, false, Some(Target::Row(0))).unwrap();
+
+            // 角色 → 淋湿与擦干子页（验证四项淋湿为持久开关 + 一键擦干复位）
+            click(&mut st, Target::Tab(CHARACTER));
+            click(&mut st, Target::Group(1));
+            let wet_idx = Sheet::new(&st).rows.iter().position(|r| r.id == "wet").unwrap();
+            click(&mut st, Target::Row(wet_idx));
+            if Sheet::new(&st).rows.first().map(|r| r.id.as_str()) != Some("wet_all") {
+                click(&mut st, Target::Row(wet_idx));
+            }
+            assert_eq!(Sheet::new(&st).rows[0].id, "wet_all");
+            click(&mut st, Target::Row(0)); // 开启全身湿润
+            click(&mut st, Target::Row(1)); // 开启仅皮肤湿润
+            let mut f_c_wet = render_at(&st, 1080).unwrap();
+            assert_eq!(f_c_wet.controls.get(0), Some(&Control::Switch(true)));
+            assert_eq!(f_c_wet.controls.get(1), Some(&Control::Switch(true)));
+            assert_eq!(f_c_wet.controls.get(2), Some(&Control::Switch(false)));
+            assert_eq!(f_c_wet.controls.get(3), Some(&Control::Switch(false)));
+            assert_eq!(f_c_wet.controls.get(4), Some(&Control::Run));
+            f_c_wet.menu_theme = crate::menu_d2d::THEME_VISOR;
+            f_c_wet.esp_theme = 0;
+            crate::overlay::render_frame_png(&f_c_wet, &out_dir.join("d2d-theme-C-v51-wetness.png"), 1.0, false, Some(Target::Row(0))).unwrap();
+            click(&mut st, Target::Row(4)); // 一键擦干，验证四项淋湿开关复位
+            let f_c_dry = render_at(&st, 1080).unwrap();
+            assert_eq!(f_c_dry.controls.get(0), Some(&Control::Switch(false)));
+            assert_eq!(f_c_dry.controls.get(1), Some(&Control::Switch(false)));
+
+            // 冲突覆盖弹窗 Direct2D 视觉验收（验证「替换并保存」按钮处于可用态）
+            press(&mut st, Command::Back);
+            click(&mut st, Target::Tab(PLAYER));
+            click(&mut st, Target::Group(0));
+            tap(&mut st, &[0x4b], Some(Command::Bind));
+            tap(&mut st, &[0x7a], None); // 录入 F11（与 police_support 冲突）
+            let mut f_c_conflict = render_at(&st, 1080).unwrap();
+            assert_eq!(f_c_conflict.editor.as_ref().unwrap().buttons[BINDING_SAVE].0, "替换并保存");
+            assert!(f_c_conflict.editor.as_ref().unwrap().buttons[BINDING_SAVE].1);
+            f_c_conflict.menu_theme = crate::menu_d2d::THEME_VISOR;
+            f_c_conflict.esp_theme = 0;
+            crate::overlay::render_frame_png(&f_c_conflict, &out_dir.join("d2d-theme-C-v51-conflict-modal.png"), 1.0, false, None).unwrap();
+            close_binding(&mut st.v3);
 
             // 世界 → 探索与门禁（展示全图自动开门与室内无限制奔跑，验证开启态开关渲染）
             st.v3.prefs.open_all_doors = true;

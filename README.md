@@ -15,12 +15,11 @@ Originally forked from MandyMenu in the VIctory project, CyberMenu has been rewr
   - **Tactical Visor HUD (`NEURAL OS`, default)**: 14px chamfered frame, optical corner brackets, 28px tactical grid, 5-bus status bar, live-synced with Tactical Visor sub-themes (`Native / Kinetic Cyan / Kiroshi Neon / Stealth Beacon`). Opens with optical bracket convergence + holographic scanline reveal; closes into a center horizontal beam.
   - **Vice Native**: 2px matte pure-black cards, 2.5px Vice sunset gradient beam, inverted white active selection, and console keycaps. Opens/closes with a shutter reveal and center-expanding sunset beam.
   - **Obsidian Glass**: 12px rounded dark translucent glass with ice-cyan accents and smooth scale/float transitions.
-- **Tactical Visor HUD (ESP v3.7 + v5.0)**: Pure Win32 240Hz Per-Monitor V2 overlay with 3D model-precision raycast scanning (no unintended wall bleed), Active & Passive Kiroshi optic scanning with native focus integration, Cyberdeck Quickhacks + **Urban Infrastructure Hacking** (50-hash CCTV live viewfinder hijack & 35m ECM jam, ATM remote payout & overload, Alarm 35m disarm/unlock & decoy, Civilian bank siphon), **Sonar Pulse 3D Loot & Collectibles Beacons** (12s smooth fadeout), 3D Blackwall Protocol, pre-combat Law/Gang/Security faction identification, localized vehicle dossier, adaptive dual-wing police/status HUD, driving cockpit telemetry, tactical stance bar (Human Shield / Shootdodge / Prone / Dual-Wield), Mag-Grapple & Apex God Mode overlays, and a **57-protocol NEURAL OS** status hub.
+- **Tactical Visor HUD (ESP v3.7 + v5.1)**: Pure Win32 240Hz Per-Monitor V2 overlay with 3D model-precision raycast scanning (no unintended wall bleed), Active & Passive Kiroshi optic scanning with native focus integration, Cyberdeck Quickhacks + **Urban Infrastructure Hacking** (50-hash CCTV live viewfinder hijack & 35m ECM jam, ATM remote payout & overload, Alarm 35m disarm/unlock & decoy, Civilian bank siphon), **Sonar Pulse 3D Loot & Collectibles Beacons** (12s smooth fadeout), 3D Blackwall Protocol, pre-combat Law/Gang/Security faction identification, localized vehicle dossier, adaptive dual-wing police/status HUD, driving cockpit telemetry, Human Shield tactical bar, and a **NEURAL OS** status hub.
 - **AR 3D Roadway GPS & Free-Roam Exploration**: Standalone 240Hz Direct2D perspective **AR 3D Roadway Chevrons** with sharp-turn cues (`≥55°`) and reversible **x3GPS Smart Routing** (shortest path ignoring one-way restrictions, works even with Tactical Visor off), plus **Open All Doors & Interiors**, **Sprint Indoors**, **Hotel Lobby ↔ Suite 701 Skip** with floor settle guard, and **Peaceful Open Carry** with instant hostile-action reversion and clean vanilla restoration when disabled.
-- **Private Garage, Tracker Removal & Firearm Upgrades**: One-click or automatic **Vehicle Tracker Removal** (strips anti-theft tracker, alarm, and stolen flag), **12-Slot Persistent Private Garage** (`cybermenu-garage.json` storing 64-bit model hash, paint, wheel, tuning, plate, and custom safehouse coordinates with automatic session restore), **True 3D Left-Hand Dual-Wield** (matched one-handed weapon mesh + recoil & muzzle alternation), **Drive-By Any Weapon** (unlocks rifles/launchers from vehicle windows), and **Perfect Zero-Spread Accuracy**.
-- **Tactical Movement & Ragdoll Physics**: **Max Payne Shootdodge Dive & 360° Tactical Roll** (optional `0.50×`/`0.35×` bullet time + `0.35s` dodge i-frames + wall-clip guard), **Human Shield** (grab nearby NPC, enemy hesitation suppression, throw/knockout/execute/release with `1–4` or hotkeys), **Native Prone Stance**, **TLOU2 8-Way Strafe Movement**, **Euphoria Highfall Physics**, and **4-Mode Ragdoll On Demand** (Classic Flop / Dolphin Dive / Banana Slip / Euphoria Stumble).
-- **Combat Cyberware Sandbox (Mag-Grapple & Apex God Mode)**: **200m Magnetic Grapple Hook** (building zip + auto ledge-vault, vehicle roof surfing stabilization, and Just Cause-style dual-anchor slingshot with live tension HUD) and **Superman / Apex God Mode** (supersonic hover & Mach-cone flight, lift/throw/rip-driver vehicle strength, and 4-mode Twin Heat Vision: Burn / Cut / Blast / Kiroshi Headlock with automatic mutual exclusion against Mag-Grapple).
-- **Complete Character, Wardrobe, Body, Catalog & World Suite**: Searchable vehicle (327 models) & firearm catalogs, docked Wardrobe with left/right 360° orbit drag & 8-button Camera Preset Dock, independent docked 36-channel Body Sliders, Protagonist Swap integration, Police Support dispatch, NPC cloning/possession/favorites, waypoint teleport, auto-drive, and per-action hotkey recording.
+- **Private Garage, Tracker Removal & Firearm Upgrades**: One-click or automatic **Vehicle Tracker Removal** (strips anti-theft tracker, alarm, and stolen flag), **12-Slot Persistent Private Garage** (`cybermenu-garage.json` storing 64-bit model hash, paint, wheel, tuning, plate, and custom safehouse coordinates with automatic session restore), **Drive-By Any Weapon** (unlocks rifles/launchers from vehicle windows), and **Perfect Zero-Spread Accuracy**.
+- **Tactical Movement & Ragdoll Physics**: **Human Shield** (grab nearby NPC, enemy hesitation suppression, throw/knockout/execute/release with `1–4` or hotkeys), **Native Prone Stance**, **TLOU2 8-Way Strafe Movement**, **Euphoria Highfall Physics**, and **4-Mode Ragdoll On Demand** (Classic Flop / Dolphin Dive / Banana Slip / Euphoria Stumble), all deduplicated once per game frame for zero FPS overhead.
+- **Complete Character, Wardrobe, Body, Catalog & World Suite**: Searchable vehicle (327 models) & firearm catalogs, docked Wardrobe with left/right 360° orbit drag & 8-button Camera Preset Dock, independent docked 36-channel Body Sliders, persistent wetness switches (`All / Skin / Hair / Clothes`) with one-shot `Dry Off` reset, Protagonist Swap integration, Police Support dispatch, NPC cloning/possession/favorites, waypoint teleport, auto-drive, and hover-priority `K` hotkey binding with direct conflict replacement.
 
 ### Theme & Editor Previews
 
@@ -31,12 +30,10 @@ Originally forked from MandyMenu in the VIctory project, CyberMenu has been rewr
 | Style A · Obsidian Glass | [Open](docs/screenshots/cybermenu-theme-A-obsidian.png) |
 | Docked Wardrobe Editor (Vice Native) | [Open](docs/screenshots/cybermenu-wardrobe.png) |
 | Docked Body Sliders (NEURAL OS) | [Open](docs/screenshots/cybermenu-body-sliders.png) |
-| v5.0 · AR 3D Roadway Chevrons & Sonar Loot (32:9) | [Open](docs/screenshots/cybermenu-v5-ar-gps-loot.png) |
-| v5.0 · Urban Grid ATM Quickhack & ECM Jammer | [Open](docs/screenshots/cybermenu-v5-city-atm-hack.png) |
-| v5.0 · Live CCTV Hijack Viewfinder | [Open](docs/screenshots/cybermenu-v5-cctv-feed.png) |
-| v5.0 · Human Shield Stance & 57-Protocol NEURAL OS | [Open](docs/screenshots/cybermenu-v5-hostage-dual.png) |
-| v5.0 · 200m Dual-Anchor Grapple Slingshot & Shootdodge (32:9) | [Open](docs/screenshots/cybermenu-v5-grapple-dive.png) |
-| v5.0 · Apex Supersonic Flight & Twin Heat Vision Headlock | [Open](docs/screenshots/cybermenu-v5-superman-heat.png) |
+| v5.1 · AR 3D Roadway Chevrons & Sonar Loot (32:9) | [Open](docs/screenshots/cybermenu-v5-ar-gps-loot.png) |
+| v5.1 · Urban Grid ATM Quickhack & ECM Jammer | [Open](docs/screenshots/cybermenu-v5-city-atm-hack.png) |
+| v5.1 · Live CCTV Hijack Viewfinder | [Open](docs/screenshots/cybermenu-v5-cctv-feed.png) |
+| v5.1 · Human Shield Tactical Bar & NEURAL OS | [Open](docs/screenshots/cybermenu-v5-hostage-shield.png) |
 
 ## Build & Install
 
@@ -68,7 +65,7 @@ cargo build --release -p cybermenu
 | **Q / E**, **Tab**, **↑ / ↓**, **← / →** | Switch categories, switch groups, select rows, and adjust values. |
 | **Enter**, **Esc**, Mouse | Confirm, go back, instant hover & click navigation, wheel scroll. |
 | **Ctrl + F** / **/** | Instant search across Chinese, English, pinyin, initials, model codes, and shortcuts. |
-| **K** / **P** / **H** | Bind/clear per-action hotkey, pin/unpin favorite, or hide/archive row. |
+| **K** / **P** / **H** | Hover-priority bind/replace/clear per-action hotkey, pin/unpin favorite, or hide/archive row. |
 | **Data Directory** | Defaults to `Documents\MandyMenu` (override via `VICTORY_SPAWN_DATA`) to preserve existing preferences (`menu-v3.txt`), layout pins (`menu-f4-v2.txt`), hotkeys (`menu-hotkeys-v2.txt`), and logs (`mandymenu.log`). |
 
 ## Credits & License

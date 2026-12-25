@@ -1047,7 +1047,6 @@ mod tests {
         f_hostage.protocol_mask = (1u64 << crate::esp_protocols::PROTOCOL_COUNT) - 1;
         f_hostage.mod_rack_h = 110.0;
         f_hostage.mod_rack_alpha = 1.0;
-        f_hostage.v5_ext.dual_wield_active = 1;
         f_hostage.v5_ext.perfect_aim_active = 1;
         f_hostage.v5_ext.hostage_active = 1;
         f_hostage.v5_ext.hostage_is_law = 1;
@@ -1055,18 +1054,18 @@ mod tests {
         f_hostage.v5_ext.hostage_hesitating = 3;
         f_hostage.v5_ext.garage_count = 4;
         esp_v1::copy_cstr(&mut f_hostage.v5_ext.hostage_label, "VCPD 巡警 · #14");
-        let p_hostage = out_dir.join("v5_p234_16_9_hostage_shield_dual_wield.png");
+        let p_hostage = out_dir.join("v5_p234_16_9_hostage_shield.png");
         let c_hostage = CString::new(p_hostage.to_string_lossy().as_bytes()).unwrap();
         assert_eq!(unsafe { mandy_esp_hud_render_png(&raw const f_hostage, c_hostage.as_ptr()) }, 0);
         assert!(std::fs::metadata(&p_hostage).unwrap().len() > 25_000);
 
-        // 2. 32:9 磁力抓钩双锚弹弓 + 飞扑慢镜 0.35× 射击
-        let mut f_grap = esp_v1::build_render_frame_full(
+        // 2. 32:9 人肉盾牌活跃帧 → 仅开启匍匐+八向移动帧：验证人肉盾牌清零且匍匐不绘制任何底部战术通知栏
+        let mut f_hostage_329 = esp_v1::build_render_frame_full(
             &snap,
             esp_v1::EspConfig {
                 enabled: true,
                 theme: 0,
-                npc_esp_mode: esp_v1::ESP_FILTER_DOTS,
+                npc_esp_mode: esp_v1::ESP_FILTER_OFF,
                 veh_esp_mode: esp_v1::ESP_FILTER_OFF,
                 ..Default::default()
             },
@@ -1077,68 +1076,29 @@ mod tests {
             -1.0,
             false,
         );
-        f_grap.v5_ext.dive_active = 1;
-        f_grap.v5_ext.dive_timescale = 0.35;
-        f_grap.v5_ext.dive_iframe_rem_sec = 0.22;
-        f_grap.v5_ext.p4.grapple_enabled = 1;
-        f_grap.v5_ext.p4.grapple_state = 6; // Dual Slingshot
-        f_grap.v5_ext.p4.grapple_tether_visible = 1;
-        f_grap.v5_ext.p4.grapple_dual_visible = 1;
-        f_grap.v5_ext.p4.grapple_a_sx = 0.36;
-        f_grap.v5_ext.p4.grapple_a_sy = 0.62;
-        f_grap.v5_ext.p4.grapple_b_sx = 0.64;
-        f_grap.v5_ext.p4.grapple_b_sy = 0.56;
-        f_grap.v5_ext.p4.grapple_dist_m = 88.0;
-        f_grap.v5_ext.p4.grapple_tension_01 = 0.92;
-        esp_v1::copy_cstr(&mut f_grap.v5_ext.p4.status_tag, "双锚弹弓牵引 · 88.0m");
-        let p_grap = out_dir.join("v5_p234_32_9_grapple_slingshot_shootdodge.png");
-        let c_grap = CString::new(p_grap.to_string_lossy().as_bytes()).unwrap();
-        assert_eq!(unsafe { mandy_esp_hud_render_png(&raw const f_grap, c_grap.as_ptr()) }, 0);
-        assert!(std::fs::metadata(&p_grap).unwrap().len() > 20_000);
+        f_hostage_329.v5_ext.hostage_active = 1;
+        f_hostage_329.v5_ext.hostage_hp_pct = 90;
+        f_hostage_329.v5_ext.hostage_hesitating = 2;
+        esp_v1::copy_cstr(&mut f_hostage_329.v5_ext.hostage_label, "VCPD 巡警 · #09");
+        let mut f_prone = esp_v1::RenderFrame {
+            width: 3840,
+            height: 1080,
+            safe_left: f_hostage_329.safe_left,
+            safe_width: f_hostage_329.safe_width,
+            layer_flags: 0,
+            reticle_style: esp_v1::RETICLE_OFF,
+            ..Default::default()
+        };
+        f_prone.arsenal.reticle_mode = esp_v1::RETICLE_MODE_OFF;
+        f_prone.v5_ext.prone_active = 1;
+        f_prone.v5_ext.dir_move_active = 1;
 
-        // 3. 16:9 超人/终结者音障巡航 + 双束激光热视线（自动锁头）
-        let mut f_super = esp_v1::build_render_frame_full(
-            &snap,
-            esp_v1::EspConfig {
-                enabled: true,
-                theme: 2,
-                npc_esp_mode: esp_v1::ESP_FILTER_THREATS,
-                veh_esp_mode: esp_v1::ESP_FILTER_OFF,
-                ..Default::default()
-            },
-            &mut sel,
-            Viewport { width: 1920, height: 1080, ..Default::default() },
-            2.40,
-            None,
-            -1.0,
-            false,
-        );
-        f_super.v5_ext.p4.super_enabled = 1;
-        f_super.v5_ext.p4.super_state = 3; // Supersonic Flight
-        f_super.v5_ext.p4.super_speed_mph = 1080.0;
-        f_super.v5_ext.p4.super_mach = 1.41;
-        f_super.v5_ext.p4.sonic_boom_flash = 180;
-        f_super.v5_ext.p4.heat_mode = 3; // Headlock
-        f_super.v5_ext.p4.heat_firing = 1;
-        f_super.v5_ext.p4.heat_hit_valid = 1;
-        f_super.v5_ext.p4.heat_eye_l_sx = 0.488;
-        f_super.v5_ext.p4.heat_eye_l_sy = 0.445;
-        f_super.v5_ext.p4.heat_eye_r_sx = 0.512;
-        f_super.v5_ext.p4.heat_eye_r_sy = 0.445;
-        f_super.v5_ext.p4.heat_hit_sx = 0.338;
-        f_super.v5_ext.p4.heat_hit_sy = 0.465;
-        esp_v1::copy_cstr(&mut f_super.v5_ext.p4.status_tag, "超音速巡航 · MACH 1.41");
-        let p_super = out_dir.join("v5_p234_16_9_superman_heat_vision.png");
-        let c_super = CString::new(p_super.to_string_lossy().as_bytes()).unwrap();
-        assert_eq!(unsafe { mandy_esp_hud_render_png(&raw const f_super, c_super.as_ptr()) }, 0);
-        assert!(std::fs::metadata(&p_super).unwrap().len() > 25_000);
-
-        // 4. 局部脏矩形清零验证（16:9 Hostage / Superman 与 32:9 Grapple + Shootdodge 过渡到空帧均零残影）
+        // 3. 局部脏矩形清零验证（16:9 Hostage 过渡到空帧零残影；32:9 Hostage 过渡到 Prone 帧全透明零残影）
         let mut f_empty_169 = esp_v1::RenderFrame {
             width: 1920,
             height: 1080,
-            safe_left: f_super.safe_left,
-            safe_width: f_super.safe_width,
+            safe_left: f_hostage.safe_left,
+            safe_width: f_hostage.safe_width,
             layer_flags: 0,
             reticle_style: esp_v1::RETICLE_OFF,
             ..Default::default()
@@ -1154,42 +1114,19 @@ mod tests {
                 )
             },
             0,
-            "v5 Hostage + 57-protocol NEURAL OS dirty rect left ghost pixels!"
+            "v5 Hostage + NEURAL OS dirty rect left ghost pixels!"
         );
         assert_eq!(
             unsafe {
                 mandy_esp_hud_test_layered(
-                    &raw const f_super,
-                    &raw const f_empty_169,
+                    &raw const f_hostage_329,
+                    &raw const f_prone,
                     std::ptr::null_mut(),
                     std::ptr::null_mut(),
                 )
             },
             0,
-            "v5 Superman + Heat Vision dirty rect left ghost pixels!"
-        );
-
-        let mut f_empty_329 = esp_v1::RenderFrame {
-            width: 3840,
-            height: 1080,
-            safe_left: f_grap.safe_left,
-            safe_width: f_grap.safe_width,
-            layer_flags: 0,
-            reticle_style: esp_v1::RETICLE_OFF,
-            ..Default::default()
-        };
-        f_empty_329.arsenal.reticle_mode = esp_v1::RETICLE_MODE_OFF;
-        assert_eq!(
-            unsafe {
-                mandy_esp_hud_test_layered(
-                    &raw const f_grap,
-                    &raw const f_empty_329,
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                )
-            },
-            0,
-            "v5 Grapple + Shootdodge 32:9 dirty rect left ghost pixels!"
+            "Prone stance must NOT paint any tactical bar on 32:9 HUD!"
         );
     }
 }

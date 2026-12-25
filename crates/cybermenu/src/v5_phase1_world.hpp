@@ -364,6 +364,10 @@ struct WorldState {
     std::uint32_t oc_calmed_total{};
     OpenCarryMachine oc_machine{};
     OpenCarryDecision oc_last{};
+
+    // 同帧脚本线程去重（避免每个游戏帧在 40~120 条 RAGE 脚本线程上重复步进）
+    std::uint32_t last_game_frame{};
+    std::uint32_t last_tick_flags{};
 };
 
 WorldState g_world{};
@@ -1043,12 +1047,21 @@ inline int tick_locked(std::uintptr_t base, std::uint32_t flags, std::uint32_t w
         guarded_ammo_vm<std::uint8_t>(base, waypoint_detail::switching_player)) {
         return 0;
     }
+    const auto cur_frame = guarded_ammo_vm<std::uint32_t>(base, frame_count);
+    if (warp_seq == g_world.handled_warp_seq &&
+        flags == g_world.last_tick_flags &&
+        cur_frame != 0u &&
+        cur_frame == g_world.last_game_frame) {
+        return 0;
+    }
     const auto me = player_token(base);
     if (!me.player || valid_ped(base, me.handle) != me.player) return 0;
     Position here{};
     if (!police_v24::read_position(me.player, here)) return 0;
     const auto me_ref = player(base);
     if (me_ref.empty()) return 0;
+    g_world.last_game_frame = cur_frame;
+    g_world.last_tick_flags = flags;
 
     const ULONGLONG now_ms = GetTickCount64();
 

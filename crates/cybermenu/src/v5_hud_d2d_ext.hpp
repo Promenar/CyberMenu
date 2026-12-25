@@ -178,9 +178,6 @@ inline void v5ext_draw_chip(DrawCtx& d, float x, float y, float w, float h,
 
 inline int v5ext_tactical_mode(const V5ExtHud& ext) noexcept {
     if (ext.hostage_active != 0) return 1;
-    if (ext.dive_active != 0) return 2;
-    if (ext.prone_active != 0) return 3;
-    if (ext.dual_wield_active != 0) return 4;
     return 0;
 }
 
@@ -502,14 +499,7 @@ inline void draw_v5_protocol_icon_ext(DrawCtx& d, std::uint8_t bit_idx, float cx
 // ============================================================================
 
 inline bool has_v5_ext_active(const RenderFrame& f) noexcept {
-    const auto& ext = f.v5_ext;
-    if (v5ext_tactical_mode(ext) != 0) return true;
-    if (ext.grapple_enabled != 0 || ext.grapple_tether_visible != 0 || ext.grapple_dual_visible != 0) return true;
-    if (ext.super_enabled != 0 || ext.super_state == 3 || ext.sonic_boom_flash > 0 ||
-        (ext.heat_firing != 0 && ext.heat_hit_valid != 0)) {
-        return true;
-    }
-    return false;
+    return v5ext_tactical_mode(f.v5_ext) != 0;
 }
 
 // ============================================================================
@@ -1282,68 +1272,9 @@ inline void draw_v5_superman_hud(DrawCtx& d, const RenderFrame& f, const Palette
 
 inline void expand_v5_ext_bounds(const RenderFrame& f, float s, RECT& box) noexcept {
     if (!has_v5_ext_active(f)) return;
-    const auto& ext = f.v5_ext;
-    const float w = static_cast<float>(f.width);
-    const float h = static_cast<float>(f.height);
-
-    // 超音速音障气锥 / 音爆全屏闪烁 / 双束热视线激光时直接全屏覆盖，确保绝无像素残影
-    if (ext.super_state == 3 || ext.sonic_boom_flash > 0 ||
-        (ext.heat_firing != 0 && ext.heat_hit_valid != 0)) {
-        v5ext_expand_rect(box, 0.0f, 0.0f, w, h, 0.0f);
-        return;
-    }
-
-    // 1. 中下方战术反射栏边界
-    if (v5ext_tactical_mode(ext) != 0) {
+    if (v5ext_tactical_mode(f.v5_ext) != 0) {
         const D2D1_RECT_F tr = v5ext_tactical_bar_rect(f, s);
         v5ext_expand_rect(box, tr.left, tr.top, tr.right, tr.bottom, 12.0f * s + 4.0f);
-    }
-
-    // 2. 单锚点磁力抓钩缆绳、锁定环与距离标签边界（含贴边夹紧后的标签横向外扩）
-    if (ext.grapple_tether_visible != 0 && ext.grapple_dual_visible == 0 &&
-        std::isfinite(ext.grapple_a_sx) && std::isfinite(ext.grapple_a_sy)) {
-        const float core_x = f.safe_left;
-        const float core_w = f.safe_width > 100.0f ? f.safe_width : w;
-        const float ox = core_x + core_w * 0.5f;
-        const float oy = h * 0.92f;
-        const float ax = clamp_f(ext.grapple_a_sx, 0.02f, 0.98f) * w;
-        const float ay = clamp_f(ext.grapple_a_sy, 0.02f, 0.98f) * h;
-        const float max_lw = 178.0f * s;
-        const float lx0 = clamp_f(ax - max_lw * 0.5f, 6.0f * s, std::max(6.0f * s, w - max_lw - 6.0f * s));
-        v5ext_expand_rect(box, ox, oy, ax, ay, 18.0f * s + 6.0f);
-        v5ext_expand_rect(box, std::min(ax - 28.0f * s, lx0), ay - 46.0f * s,
-                          std::max(ax + 28.0f * s, lx0 + max_lw), ay + 48.0f * s, 8.0f);
-    }
-
-    // 3. 双锚点弹弓虚线缆、双磁力环、中点张力牌与锚点标签边界（含贴边夹紧后的标签横向外扩）
-    if (ext.grapple_dual_visible != 0 &&
-        std::isfinite(ext.grapple_a_sx) && std::isfinite(ext.grapple_a_sy) &&
-        std::isfinite(ext.grapple_b_sx) && std::isfinite(ext.grapple_b_sy)) {
-        const float ax = clamp_f(ext.grapple_a_sx, 0.02f, 0.98f) * w;
-        const float ay = clamp_f(ext.grapple_a_sy, 0.02f, 0.98f) * h;
-        const float bx = clamp_f(ext.grapple_b_sx, 0.02f, 0.98f) * w;
-        const float by = clamp_f(ext.grapple_b_sy, 0.02f, 0.98f) * h;
-        const float max_tw = 182.0f * s;
-        const float ax0 = clamp_f(ax - max_tw * 0.5f, 6.0f * s, std::max(6.0f * s, w - max_tw - 6.0f * s));
-        const float bx0 = clamp_f(bx - max_tw * 0.5f, 6.0f * s, std::max(6.0f * s, w - max_tw - 6.0f * s));
-        v5ext_expand_rect(box, ax, ay, bx, by, 18.0f * s + 6.0f);
-        v5ext_expand_rect(box, std::min(ax - 26.0f * s, ax0), ay - 44.0f * s,
-                          std::max(ax + 26.0f * s, ax0 + max_tw), ay + 46.0f * s, 8.0f);
-        v5ext_expand_rect(box, std::min(bx - 26.0f * s, bx0), by - 44.0f * s,
-                          std::max(bx + 26.0f * s, bx0 + max_tw), by + 46.0f * s, 8.0f);
-        const float mx = (ax + bx) * 0.5f;
-        const float my = (ay + by) * 0.5f;
-        v5ext_expand_rect(box, mx - 40.0f * s, my - 16.0f * s, mx + 40.0f * s, my + 16.0f * s, 6.0f);
-    }
-
-    // 4. 右下磁力抓钩与超人神明卡片边界
-    if (ext.grapple_enabled != 0) {
-        const D2D1_RECT_F gr = v5ext_grapple_card_rect(f, s);
-        v5ext_expand_rect(box, gr.left, gr.top, gr.right, gr.bottom, 12.0f * s + 4.0f);
-    }
-    if (ext.super_enabled != 0) {
-        const D2D1_RECT_F sr = v5ext_super_card_rect(f, s);
-        v5ext_expand_rect(box, sr.left, sr.top, sr.right, sr.bottom, 12.0f * s + 4.0f);
     }
 }
 

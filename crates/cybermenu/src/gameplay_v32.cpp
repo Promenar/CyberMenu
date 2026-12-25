@@ -2988,7 +2988,6 @@ extern "C" int mandy_v34_tick(std::uintptr_t base, const std::uint8_t* settings,
 #include "v5_phase1_gps_loot.hpp"
 #include "v5_phase2_veh_weapons.hpp"
 #include "v5_phase3_tactical.hpp"
-#include "v5_phase4_sandbox.hpp"
 
 extern "C" int mandy_v34_never_wanted_test() noexcept {
     return wanted_local::test_policy();

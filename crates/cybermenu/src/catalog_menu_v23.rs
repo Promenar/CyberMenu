@@ -1296,7 +1296,14 @@ pub(super) fn dispatch(
         }
         return None;
     }
-    if matches!(cmd, Some(Confirm | Bind)) && !(first..first + limit).contains(&current) {
+    let hovered_bind = (cmd == Some(Bind))
+        .then(|| match crate::overlay::hovered_target() {
+            Some(Target::Row(i) | Target::Key(i) | Target::Configure(i)) if i < len => Some(i),
+            _ => None,
+        })
+        .flatten()
+        .filter(|&i| items[i].shortcut_id(state).is_some());
+    if matches!(cmd, Some(Confirm | Bind)) && hovered_bind.is_none() && !(first..first + limit).contains(&current) {
         state.v3.free = false;
         state.v3.revise();
         return None;
@@ -1308,7 +1315,8 @@ pub(super) fn dispatch(
         (Some(Right), _) => (current + 1).min(last),
         (Some(First), _) => 0,
         (Some(Last), _) => last,
-        (Some(Confirm | Bind), _) | (_, Some(Target::CatalogApply)) => current,
+        (Some(Bind), _) => hovered_bind.unwrap_or(current),
+        (Some(Confirm), _) | (_, Some(Target::CatalogApply)) => current,
         (_, Some(Target::Row(i) | Target::Key(i) | Target::Configure(i))) if i < len => i,
         _ => return None,
     };

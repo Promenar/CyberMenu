@@ -108,13 +108,8 @@ const FIXED: &[(&str, Entry)] = &[
     ("persistent_car_select", Entry::V5(crate::v5_features::V5Op::PersistentCarSelect)),
     ("persistent_set_slot", Entry::V5(crate::v5_features::V5Op::PersistentSetSlot)),
     ("persistent_car_remove", Entry::V5(crate::v5_features::V5Op::PersistentCarRemove)),
-    ("dual_wield", Entry::V5(crate::v5_features::V5Op::DualWield)),
     ("driveby_any", Entry::V5(crate::v5_features::V5Op::DrivebyAny)),
     ("perfect_aim", Entry::V5(crate::v5_features::V5Op::PerfectAim)),
-    ("dive_shoot", Entry::V5(crate::v5_features::V5Op::DiveShoot)),
-    ("dive_style", Entry::V5(crate::v5_features::V5Op::DiveStyle)),
-    ("dive_slomo", Entry::V5(crate::v5_features::V5Op::DiveSlomo)),
-    ("dive_trigger", Entry::V5(crate::v5_features::V5Op::DiveTrigger)),
     ("hostage_shield", Entry::V5(crate::v5_features::V5Op::HostageShield)),
     ("hostage_trigger", Entry::V5(crate::v5_features::V5Op::HostageTrigger)),
     ("prone_restored", Entry::V5(crate::v5_features::V5Op::ProneRestored)),
@@ -122,14 +117,6 @@ const FIXED: &[(&str, Entry)] = &[
     ("euphoria_highfall", Entry::V5(crate::v5_features::V5Op::EuphoriaHighfall)),
     ("ragdoll_demand", Entry::V5(crate::v5_features::V5Op::RagdollDemand)),
     ("ragdoll_trigger", Entry::V5(crate::v5_features::V5Op::RagdollTrigger)),
-    ("cyber_grapple", Entry::V5(crate::v5_features::V5Op::CyberGrapple)),
-    ("grapple_fire_zip", Entry::V5(crate::v5_features::V5Op::GrappleFireZip)),
-    ("grapple_fire_dual", Entry::V5(crate::v5_features::V5Op::GrappleFireDual)),
-    ("cyber_superman", Entry::V5(crate::v5_features::V5Op::CyberSuperman)),
-    ("superman_flight", Entry::V5(crate::v5_features::V5Op::SupermanFlight)),
-    ("superman_grab_throw", Entry::V5(crate::v5_features::V5Op::SupermanGrabThrow)),
-    ("cyber_heat_vision", Entry::V5(crate::v5_features::V5Op::CyberHeatVision)),
-    ("superman_heat_fire", Entry::V5(crate::v5_features::V5Op::SupermanHeatFire)),
 ];
 fn fixed(id: &str) -> Option<Entry> {
     hotkeys::IDS

@@ -53,14 +53,14 @@ world	nuke_waypoint	a	地图标记爆炸	Nuke the waypoint	在距离符合条件
 teleport	objective	a	传送至任务导航终点	To mission objective	将角色或符合条件的载具传送到当前任务导航的终点。	Teleports you to the end of the mission's GPS route.
 teleport	nearest_road	a	传送至最近道路	Nearest road	将角色或符合条件的载具传送到附近道路点。	Teleports you to the nearest road (within 300 m).
 teleport	go_back	a	撤回最近一次传送	Go back	返回上一处记录的传送起点。	Back to where the last teleport took you from.
-teleport	reveal_map	a	揭开地图迷雾	Reveal map	四秒内再次触发才执行，地图揭开后无法撤销。	Clears the fog from the whole map. Press twice: it can't be undone, and takes a few seconds.
+teleport	reveal_map	a	揭开地图迷雾	Reveal map	直接揭开全图迷雾，地图揭开后无法撤销。	Clears the fog from the whole map immediately. Cannot be undone.
 characters	jason_profile	a	杰森的犯罪倾向档	Jason's criminal profile	循环切换杰森的犯罪倾向，会改变存档状态。	Steps Jason's profile: the title's own, Psycho, Violent, Hardened, Professional, and holds it. Changes your save: back it up first.
 characters	lucia_profile	a	露西亚的犯罪倾向档	Lucia's criminal profile	循环切换露西亚的犯罪倾向，会改变存档状态。	Steps Lucia's profile: the title's own, Psycho, Violent, Hardened, Professional, and holds it. Changes your save: back it up first.
-characters	wet_all	a	全身湿润	Wet: everything	让当前角色的皮肤、头发和衣物变湿。	Soaks skin, hair and clothes.
-characters	wet_skin	a	仅皮肤湿润	Wet: skin	只给当前角色的皮肤施加湿润效果。	Wet skin only.
-characters	wet_hair	a	仅头发湿润	Wet: hair	只给当前角色的头发施加湿润效果。	Wet hair only.
-characters	wet_clothes	a	仅衣物湿润	Wet: clothes	只给当前角色的衣物施加湿润效果。	Wet clothes only.
-characters	dry_off	a	擦干身体	Dry off	移除当前角色身上的湿润效果。	Dries you off.
+characters	wet_all	t	全身湿润	Wet: everything	持续保持当前角色的皮肤、头发和衣物湿润。	Keeps skin, hair and clothes continuously wet.
+characters	wet_skin	t	仅皮肤湿润	Wet: skin	持续保持当前角色的皮肤湿润。	Keeps skin continuously wet.
+characters	wet_hair	t	仅头发湿润	Wet: hair	持续保持当前角色的头发湿润。	Keeps hair continuously wet.
+characters	wet_clothes	t	仅衣物湿润	Wet: clothes	持续保持当前角色的衣物湿润。	Keeps clothes continuously wet.
+characters	dry_off	a	擦干身体	Dry off	立即擦干角色并关闭所有湿润保持开关。	Dries you off immediately and turns off all wetness switches.
 characters	hide_me	t	对 NPC 隐藏角色	Hide me	让游戏内 NPC 难以发现当前角色。	Others don't see you, as when the title hides the player.
 world	free_camera	t	自由摄影机	Free camera	移动镜头，当前角色留在原地。	A camera you fly around with W A S D or the left stick (Space / Ctrl or the triggers: up and down); you stay where you are.
 world	hide_hud	t	隐藏游戏 HUD	Hide HUD	隐藏游戏本身的界面元素。	No HUD, as in photo mode.

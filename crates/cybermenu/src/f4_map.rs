@@ -540,34 +540,6 @@ const AREAS: &[(Text, &[Group])] = &[
                 ("战术机动与物理", "Tactical movement and physics"),
                 &[
                     D::action(
-                        "dive_shoot",
-                        "马克思佩恩飞扑慢镜射击",
-                        "Shootdodge Dive & Shoot",
-                        Entry::V5(crate::v5_features::V5Op::DiveShoot),
-                    )
-                    .keywords("飞扑 慢镜 子弹时间 马克思佩恩 翻滚 max payne shootdodge dive shoot"),
-                    D::action(
-                        "dive_style",
-                        "飞扑姿态样式",
-                        "Dive Style",
-                        Entry::V5(crate::v5_features::V5Op::DiveStyle),
-                    )
-                    .keywords("飞扑 翻滚 360 姿态 dive style tactical roll"),
-                    D::action(
-                        "dive_slomo",
-                        "飞扑慢镜 · 子弹时间倍率",
-                        "Shootdodge · Bullet Time",
-                        Entry::V5(crate::v5_features::V5Op::DiveSlomo),
-                    )
-                    .keywords("飞扑 子弹时间 慢镜 倍率 slomo bullet time"),
-                    D::action(
-                        "dive_trigger",
-                        "飞扑慢镜 · 独立触发键",
-                        "Shootdodge · Trigger Key",
-                        Entry::V5(crate::v5_features::V5Op::DiveTrigger),
-                    )
-                    .keywords("飞扑 触发 快捷键 dive trigger hotkey"),
-                    D::action(
                         "hostage_shield",
                         "人肉盾牌",
                         "Human Shield",
@@ -1110,13 +1082,6 @@ const AREAS: &[(Text, &[Group])] = &[
                 ("武器强化", "Weapon enhancements"),
                 &[
                     D::action(
-                        "dual_wield",
-                        "左手真 3D 双持",
-                        "True 3D Dual Wield",
-                        Entry::V5(crate::v5_features::V5Op::DualWield),
-                    )
-                    .keywords("双持 左手 双枪 akimbo dual wield 3d"),
-                    D::action(
                         "driveby_any",
                         "车内全武器车窗射击",
                         "Drive-By Any Weapon",
@@ -1492,62 +1457,6 @@ const AREAS: &[(Text, &[Group])] = &[
                         Entry::Esp(crate::esp_v1::EspOp::BlackwallFilter),
                     )
                     .keywords("黑墙 威胁 平民 筛选 blackwall filter"),
-                    D::action(
-                        "cyber_grapple",
-                        "200m 磁力抓钩",
-                        "200m Mag-Grapple",
-                        Entry::V5(crate::v5_features::V5Op::CyberGrapple),
-                    )
-                    .keywords("抓钩 磁力 绳索 正当防卫 飞荡 翻檐 弹弓 grapple hook just cause"),
-                    D::action(
-                        "grapple_fire_zip",
-                        "磁力抓钩 · 单点飞荡键",
-                        "Mag-Grapple · Zip Fire",
-                        Entry::V5(crate::v5_features::V5Op::GrappleFireZip),
-                    )
-                    .keywords("抓钩 飞荡 发射 快捷键 grapple zip fire"),
-                    D::action(
-                        "grapple_fire_dual",
-                        "磁力抓钩 · 双锚弹弓键",
-                        "Mag-Grapple · Dual Slingshot",
-                        Entry::V5(crate::v5_features::V5Op::GrappleFireDual),
-                    )
-                    .keywords("抓钩 双锚 弹弓 连车 grapple dual slingshot tether"),
-                    D::action(
-                        "cyber_superman",
-                        "超人 / 终结者神明模式",
-                        "Superman / Apex God Mode",
-                        Entry::V5(crate::v5_features::V5Op::CyberSuperman),
-                    )
-                    .keywords("超人 终结者 神明 飞行 音障 举车 甩车 superman apex flight"),
-                    D::action(
-                        "superman_flight",
-                        "超人神明 · 起飞与降落键",
-                        "Apex · Toggle Flight",
-                        Entry::V5(crate::v5_features::V5Op::SupermanFlight),
-                    )
-                    .keywords("超人 起飞 悬停 飞行 superman flight toggle"),
-                    D::action(
-                        "superman_grab_throw",
-                        "超人神明 · 举甩载具键",
-                        "Apex · Grab & Throw Vehicle",
-                        Entry::V5(crate::v5_features::V5Op::SupermanGrabThrow),
-                    )
-                    .keywords("超人 举车 扔车 载具 superman grab throw vehicle"),
-                    D::action(
-                        "cyber_heat_vision",
-                        "超人热视线 · 激光档位",
-                        "Heat Vision · Beam Mode",
-                        Entry::V5(crate::v5_features::V5Op::CyberHeatVision),
-                    )
-                    .keywords("热视线 激光 灼烧 切割 爆破 锁头 heat vision laser"),
-                    D::action(
-                        "superman_heat_fire",
-                        "超人热视线 · 发射键",
-                        "Heat Vision · Fire Beam",
-                        Entry::V5(crate::v5_features::V5Op::SupermanHeatFire),
-                    )
-                    .keywords("热视线 发射 激光 快捷键 heat vision fire key"),
                 ],
             ),
             (
@@ -1881,7 +1790,7 @@ mod tests {
                 &[],
                 &[
                     "heal god stamina focus ragdoll esp_parry_mode open_carry",
-                    "dive_shoot dive_style dive_slomo dive_trigger hostage_shield hostage_trigger prone_restored dir_movement euphoria_highfall ragdoll_demand ragdoll_trigger",
+                    "hostage_shield hostage_trigger prone_restored dir_movement euphoria_highfall ragdoll_demand ragdoll_trigger",
                     "stagger_proof never_drown fast_regen bulletproof fireproof explosion_proof no_fall_damage",
                     "cash bank",
                 ],
@@ -1910,7 +1819,7 @@ mod tests {
                 &[
                     "weapons loadouts supplies",
                     "ammo reserve refill clean_weapon no_weapon_wear",
-                    "dual_wield driveby_any perfect_aim",
+                    "driveby_any perfect_aim",
                     "damage super_strength fire_ammo explosive_ammo",
                 ],
                 &[
@@ -1929,7 +1838,7 @@ mod tests {
                 &["menu_theme remember language about", "", "ui_audit ui_inventory"],
                 &[
                     "esp_toggle esp_scan_mode esp_cyberdeck esp_city_hack esp_city_filter esp_scanner esp_scanner_hold esp_focus_scale esp_veh_dwell esp_snap esp_anchor",
-                    "esp_blackwall esp_blackwall_filter cyber_grapple grapple_fire_zip grapple_fire_dual cyber_superman superman_flight superman_grab_throw cyber_heat_vision superman_heat_fire",
+                    "esp_blackwall esp_blackwall_filter",
                     "esp_npc_mode esp_veh_mode esp_corpses esp_cones esp_range esp_sonar esp_sonar_loot",
                     "esp_theme esp_reticle_mode esp_reticle esp_opacity esp_sys_style esp_sys_core esp_hud_notify esp_cockpit esp_wings esp_world_bar esp_clear_toast",
                 ],

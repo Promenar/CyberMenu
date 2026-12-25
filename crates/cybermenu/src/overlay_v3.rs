@@ -531,6 +531,22 @@ pub(crate) fn painted_f4_row(selection: usize) -> Option<(u64, String)> {
     Some((frame.revision, frame.f4.as_ref()?.ids.get(local)?.clone()))
 }
 
+pub(crate) fn painted_f4_row_at(index: usize) -> Option<(u64, String)> {
+    let display = DISPLAY.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let frame = display.painted.as_ref()?;
+    let local = index.checked_sub(frame.first)?;
+    Some((frame.revision, frame.f4.as_ref()?.ids.get(local)?.clone()))
+}
+
+pub(crate) fn hovered_target() -> Option<Target> {
+    *HOVER_TARGET.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+#[cfg(test)]
+pub(crate) fn set_hovered_target_for_test(target: Option<Target>) {
+    *HOVER_TARGET.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = target;
+}
+
 pub(crate) fn painted_revision(selection: Option<usize>) -> Option<u64> {
     DISPLAY.lock().unwrap_or_else(std::sync::PoisonError::into_inner).painted_revision(selection)
 }

@@ -74,18 +74,22 @@ pub(crate) const BIT_SPRINT_INDOORS: usize = 41;
 pub(crate) const BIT_AR_GPS: usize = 42;
 pub(crate) const BIT_X3GPS: usize = 43;
 pub(crate) const BIT_CITY_HACK: usize = 44;
-// CyberMenu v5.0 Phases 2-4 新增 12 项协议（45..57）
+// CyberMenu v5.0 Phases 2-4 协议槽位（保留槽位编号稳定，已退役项不再置位）
 pub(crate) const BIT_AUTO_STRIP_TRACKER: usize = 45;
+#[allow(dead_code)]
 pub(crate) const BIT_DUAL_WIELD: usize = 46;
 pub(crate) const BIT_DRIVEBY_ANY: usize = 47;
 pub(crate) const BIT_PERFECT_AIM: usize = 48;
+#[allow(dead_code)]
 pub(crate) const BIT_DIVE_SHOOT: usize = 49;
 pub(crate) const BIT_HOSTAGE_SHIELD: usize = 50;
 pub(crate) const BIT_PRONE_RESTORED: usize = 51;
 pub(crate) const BIT_DIR_MOVEMENT: usize = 52;
 pub(crate) const BIT_EUPHORIA_HIGHFALL: usize = 53;
 pub(crate) const BIT_RAGDOLL_DEMAND: usize = 54;
+#[allow(dead_code)]
 pub(crate) const BIT_CYBER_GRAPPLE: usize = 55;
+#[allow(dead_code)]
 pub(crate) const BIT_CYBER_SUPERMAN: usize = 56;
 
 #[derive(Clone, Copy, Debug)]
@@ -794,16 +798,12 @@ pub(crate) fn is_redundant_protocol_toggle_notice(zh: &str, en: &str) -> bool {
         "x3GPS 智能逆行寻路 · ",
         "城市设施黑客 · ",
         "上车自动拆除追踪器 · ",
-        "左手真 3D 双持 · ",
         "车内全武器车窗射击 · ",
         "精准零散布射击 · ",
-        "马克思佩恩飞扑慢镜射击 · ",
         "人肉盾牌 · ",
         "原生趴地匍匐 · ",
         "TLOU2 八向侧步移动 · ",
         "经典高空 Euphoria 坠落 · ",
-        "200m 磁力抓钩 · ",
-        "超人 / 终结者神明模式 · ",
     ];
     if PREFIXES_ZH.iter().any(|p| zh.starts_with(p))
         && (zh.ends_with("开启") || zh.ends_with("关闭") || en.ends_with("On") || en.ends_with("Off"))

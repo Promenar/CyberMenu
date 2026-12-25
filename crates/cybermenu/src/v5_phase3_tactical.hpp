@@ -2067,7 +2067,24 @@ struct Phase3State {
     // 事件序列
     std::uint8_t last_event_code;
     std::uint32_t event_seq;
+
+    // 同帧脚本线程去重与高频内存权限缓存（消除 40~120 线程重复步进与每帧 VirtualQuery 开销）
+    std::uint32_t last_game_frame;
+    std::uint32_t last_tick_flags;
+    std::uintptr_t cached_mot_obj;
+    bool cached_mot_rw;
+    std::uintptr_t cached_c37_obj;
+    bool cached_c37_w;
 };
+
+constexpr bool should_skip_same_frame_p3(
+    std::uint32_t cur_frame,
+    std::uint32_t last_frame,
+    std::uint32_t flags,
+    std::uint32_t last_flags,
+    std::uint32_t action_bits) noexcept {
+    return action_bits == 0u && flags == last_flags && cur_frame != 0u && cur_frame == last_frame;
+}
 
 static Phase3State g_p3{};
 // 固定地址持久 MotionGraph 句柄（严禁在未调用 ClearMotionGraphParam 前释放或移动地址）
@@ -3952,11 +3969,16 @@ inline void step_prone_restored_p3(
     g_p3.prone_was_on = true;
     install_prone_patches_p3(base);
 
-    const bool can_prone = !is_in_veh && !swimming && !falling && !ragdolling && g_p3.dive.state == kDiveIdle;
+    const bool can_prone = !is_in_veh && !swimming && !falling && !ragdolling;
     const std::uintptr_t mot_obj = g_p3.bind.has_posture
         ? checked_function<std::uintptr_t(*)(std::uint32_t)>(base, v5_world::fn_ped_motion.rva)(me.handle) : 0;
+    if (mot_obj != g_p3.cached_mot_obj) {
+        g_p3.cached_mot_obj = mot_obj;
+        g_p3.cached_mot_rw = plausible_ptr(mot_obj) && mem_writable(mot_obj + 0x14, 0x180);
+    }
+    const bool mot_rw = g_p3.cached_mot_rw;
     std::uint32_t cur_stance = 0u;
-    if (plausible_ptr(mot_obj) && mem_readable(mot_obj + 0x14, 0x30)) {
+    if (mot_rw) {
         const std::uint8_t slot_b = *reinterpret_cast<const std::uint8_t*>(mot_obj + 0x40);
         cur_stance = reinterpret_cast<const std::uint32_t*>(mot_obj + 0x14)[slot_b & 1u];
     }
@@ -4081,7 +4103,7 @@ inline void step_prone_restored_p3(
 
     if (g_p3.prone_active && !g_p3.prone_job.active) {
         // 稳定姿态双槽，防止换弹切回站立动作
-        if (plausible_ptr(mot_obj) && mem_writable(mot_obj + 0x14, 0x30)) {
+        if (mot_rw) {
             auto* slots = reinterpret_cast<std::uint32_t*>(mot_obj + 0x14);
             if ((slots[0] == 2u || slots[1] == 2u) && (slots[0] != 2u || slots[1] != 2u || *reinterpret_cast<std::uint8_t*>(mot_obj + 0x40) != 0u)) {
                 slots[0] = 2u; slots[1] = 2u; *reinterpret_cast<std::uint8_t*>(mot_obj + 0x40) = 0u;
@@ -4162,7 +4184,7 @@ inline void step_dir_movement_p3(
     const bool aiming = esp_v1::detect_player_aiming_firearm(base, me.player, me_ref) || ctrl_pressed_p3(base, kInputAim);
     const bool sprinting = ctrl_pressed_p3(base, kInputSprint);
     const bool blocked = is_in_veh || swimming || ragdolling || aiming || sprinting ||
-                         g_p3.dive.state != kDiveIdle || g_p3.prone_active ||
+                         g_p3.prone_active ||
                          guarded_ammo_vm<std::uint8_t>(base, waypoint_detail::dead_or_dying, me_ref.a, me_ref.b, 1u) != 0;
     const bool engaged = g_p3.dir_move.evaluate(flag_on, toggle_pulse, blocked);
     if (!g_p3.bind.has_dir_move) return;
@@ -4193,12 +4215,20 @@ inline void step_dir_movement_p3(
     g_p3.dir_handles_bound = true;
 
     const std::uintptr_t c37 = checked_function<std::uintptr_t(*)(std::uint32_t)>(base, fn_get_ped_flags_comp.rva)(me.handle);
-    if (plausible_ptr(c37) && mem_writable(c37 + 0x0E6D, 1)) {
+    if (c37 != g_p3.cached_c37_obj) {
+        g_p3.cached_c37_obj = c37;
+        g_p3.cached_c37_w = plausible_ptr(c37) && mem_writable(c37 + 0x0E6D, 1);
+    }
+    if (g_p3.cached_c37_w) {
         *reinterpret_cast<std::uint8_t*>(c37 + 0x0E6D) |= 0x40u;
     }
     const std::uintptr_t post = checked_function<std::uintptr_t(*)(std::uint32_t)>(base, v5_world::fn_ped_motion.rva)(me.handle);
-    if (plausible_ptr(post)) {
-        if (mem_writable(post + 0x0173, 1)) *reinterpret_cast<std::uint8_t*>(post + 0x0173) |= 0x20u;
+    if (post != g_p3.cached_mot_obj) {
+        g_p3.cached_mot_obj = post;
+        g_p3.cached_mot_rw = plausible_ptr(post) && mem_writable(post + 0x14, 0x180);
+    }
+    if (g_p3.cached_mot_rw) {
+        *reinterpret_cast<std::uint8_t*>(post + 0x0173) |= 0x20u;
         checked_function<void(*)(std::uintptr_t)>(base, fn_posture_sync_strafe.rva)(post);
         if (esp_v1::bind_state.has_final_cam) {
             const Position cam_rot = guarded_ammo_vm<noclip_detail::Vector>(base, esp_v1::final_cam_rot, 2u).value;
@@ -4362,7 +4392,7 @@ inline void step_ragdoll_demand_p3(
 inline int tick_locked(
     std::uintptr_t base,
     std::uint32_t flags,
-    std::uint32_t dive_slomo_mode,
+    std::uint32_t /*dive_slomo_mode*/,
     std::uint32_t ragdoll_mode,
     std::uint32_t action_bits,
     V5Phase3StatusOut& out) noexcept {
@@ -4371,41 +4401,41 @@ inline int tick_locked(
         guarded_ammo_vm<std::uint8_t>(base, waypoint_detail::switching_player)) {
         return 0;
     }
+    const auto cur_frame = guarded_ammo_vm<std::uint32_t>(base, frame_count);
+    if (should_skip_same_frame_p3(cur_frame, g_p3.last_game_frame, flags, g_p3.last_tick_flags, action_bits)) {
+        return 0;
+    }
     const PlayerToken me = player_token(base);
     if (!me.player || valid_ped(base, me.handle) != me.player) return 0;
     Position here{};
     if (!police_v24::read_position(me.player, here)) return 0;
     const GameRef me_ref = player(base);
     if (me_ref.empty()) return 0;
+    g_p3.last_game_frame = cur_frame;
+    g_p3.last_tick_flags = flags;
 
     const ULONGLONG now_ms = GetTickCount64();
 
-    const bool dive_on = (flags & kFlagDiveShoot) != 0;
-    const bool roll_style = (flags & kFlagDiveStyleRoll) != 0;
     const bool hostage_on = (flags & kFlagHostageShield) != 0;
     const bool prone_on = (flags & kFlagProneRestored) != 0;
     const bool dir_on = (flags & kFlagDirMovement) != 0;
     const bool euphoria_on = (flags & kFlagEuphoriaHighfall) != 0;
     const bool ragdoll_on = (flags & kFlagRagdollDemand) != 0;
+    const bool any_move = hostage_on || prone_on || dir_on || euphoria_on || ragdoll_on;
 
-    // 按需安装/卸载骨骼、布料与头发调用点钩子（两者皆关时 100% 还原原版字节）
-    ensure_skel_hooks_p3(base, dive_on || hostage_on, dive_on);
+    // 仅在人质肉盾启用时挂接骨骼钩子（关闭时 100% 还原原版字节）
+    ensure_skel_hooks_p3(base, hostage_on, false);
 
-    const bool in_veh = esp_v1::bind_state.has_vehicle && (police_v24::occupied_vehicle(base, me_ref) != 0);
-    const bool swimming = g_p3.bind.has_controls_vm &&
+    const bool in_veh = any_move && esp_v1::bind_state.has_vehicle && (police_v24::occupied_vehicle(base, me_ref) != 0);
+    const bool swimming = any_move && g_p3.bind.has_controls_vm &&
         (guarded_ammo_vm<std::uint8_t>(base, nat_is_swimming, me_ref.a, me_ref.b) != 0);
-    const bool falling = g_p3.bind.has_controls_vm &&
+    const bool falling = prone_on && g_p3.bind.has_controls_vm &&
         (guarded_ammo_vm<std::uint8_t>(base, nat_is_falling, me_ref.a, me_ref.b) != 0);
-    const bool ragdolling = is_ped_in_nm_ragdoll_p3(base, me.handle) ||
-        (g_p3.bind.has_controls_vm && (guarded_ammo_vm<std::uint8_t>(base, nat_is_ragdoll, me_ref.a, me_ref.b) != 0));
-    const Vec3 cur_vel = read_ped_vel_p3(base, me.handle);
-    const bool falling_fast = (cur_vel.z < -4.5f);
+    const bool ragdolling = (prone_on || dir_on || euphoria_on) &&
+        (is_ped_in_nm_ragdoll_p3(base, me.handle) ||
+         (g_p3.bind.has_controls_vm && (guarded_ammo_vm<std::uint8_t>(base, nat_is_ragdoll, me_ref.a, me_ref.b) != 0)));
 
-    // 1. 飞扑射击与子弹时间
-    step_dive_shoot_p3(base, me, me_ref, here, dive_on, roll_style, dive_slomo_mode,
-                       (action_bits & kActTriggerDive) != 0, in_veh, swimming, falling_fast, now_ms);
-
-    // 2. 人质肉盾
+    // 1. 人质肉盾
     step_hostage_shield_p3(base, me, me_ref, here, hostage_on,
                            (action_bits & kActHostageGrabOrRelease) != 0,
                            (action_bits & kActHostageThrow) != 0,
@@ -4413,30 +4443,30 @@ inline int tick_locked(
                            (action_bits & kActHostageExecute) != 0,
                            in_veh, swimming, now_ms);
 
-    // 3. Prone Restored（含狙击镜/第一人称安全起身守卫）
+    // 2. Prone Restored（含狙击镜/第一人称安全起身守卫）
     step_prone_restored_p3(base, me, me_ref, prone_on, in_veh, swimming, falling, ragdolling, now_ms);
 
-    // 4. TLOU2 八向定向移动（纯原生句柄，零钩子）
+    // 3. TLOU2 八向定向移动（纯原生句柄，零钩子）
     step_dir_movement_p3(base, me, me_ref, dir_on, (action_bits & kActToggleDirMove) != 0, in_veh, swimming, ragdolling);
 
-    // 5. Classic Euphoria Highfall（零内联钩子）
+    // 4. Classic Euphoria Highfall（零内联钩子）
     step_euphoria_highfall_p3(base, me, me_ref, here, euphoria_on, in_veh, swimming, ragdolling, now_ms);
 
-    // 6. Ragdoll On Demand（短时让位 No-Ragdoll）
+    // 5. Ragdoll On Demand（短时让位 No-Ragdoll）
     step_ragdoll_demand_p3(base, me, me_ref, here, ragdoll_on, ragdoll_mode,
                            (action_bits & kActTriggerRagdoll) != 0, in_veh, swimming, ragdolling, now_ms);
 
     // 填充 64 字节冻结 C ABI 输出
-    out.dive_active = g_p3.dive.state;
-    out.dive_slomo_active = (g_p3.dive.cur_timescale < 0.999f || g_p3.we_set_timescale) ? 1u : 0u;
+    out.dive_active = 0u;
+    out.dive_slomo_active = 0u;
     out.hostage_active = g_p3.hostage.is_active() ? 1u : 0u;
     out.hostage_hesitating_enemies = g_p3.hostage.is_holding() ? g_p3.hesitating_count : 0u;
     out.prone_active = g_p3.prone_active ? 1u : 0u;
     out.dir_move_active = g_p3.dir_move.engaged ? 1u : 0u;
     out.euphoria_active = (g_p3.euphoria_active_until_ms > now_ms || (euphoria_on && ragdolling && g_p3.highfall.triggered)) ? 1u : 0u;
     out.ragdoll_yield_active = (g_p3.ragdoll_yield_until_ms > now_ms) ? 1u : 0u;
-    out.dive_iframe_rem_sec = g_p3.dive.iframe_rem_sec;
-    out.dive_timescale = g_p3.dive.cur_timescale;
+    out.dive_iframe_rem_sec = 0.0f;
+    out.dive_timescale = 1.0f;
     out.hostage_handle = g_p3.hostage.handle;
     out.hostage_is_law = g_p3.hostage.is_law;
     out.hostage_hp_pct = g_p3.hostage.hp_pct;
@@ -4490,9 +4520,14 @@ extern "C" int mandy_v5_p3_tick(
 extern "C" int mandy_v5_p3_test() noexcept {
     using namespace v5_phase3;
 
-    // 1. 冻结 ABI 结构体体积与布局校验
+    // 1. 冻结 ABI 结构体体积与同帧去重守卫校验
     if (sizeof(V5Phase3StatusOut) != 64) return __LINE__;
     if (sizeof(MotionGraphBoolHandle) != 24 || sizeof(DesiredHeadingDesc) != 32 || sizeof(TransformV) != 48) return __LINE__;
+    if (!should_skip_same_frame_p3(120u, 120u, kFlagProneRestored | kFlagDirMovement, kFlagProneRestored | kFlagDirMovement, 0u)) return __LINE__;
+    if (should_skip_same_frame_p3(121u, 120u, kFlagProneRestored, kFlagProneRestored, 0u)) return __LINE__;
+    if (should_skip_same_frame_p3(120u, 120u, 0u, kFlagProneRestored, 0u)) return __LINE__;
+    if (should_skip_same_frame_p3(120u, 120u, kFlagHostageShield, kFlagHostageShield, kActHostageGrabOrRelease)) return __LINE__;
+    if (should_skip_same_frame_p3(0u, 0u, kFlagProneRestored, kFlagProneRestored, 0u)) return __LINE__;
 
     // 2. Max Payne 飞扑与翻滚状态机 + 0.35s 无敌帧 + 子弹时间平滑恢复 1.0x + 防穿墙夹紧
     if (std::fabs(dive_slomo_target_scale(0u) - 1.00f) > 1e-4f) return __LINE__;

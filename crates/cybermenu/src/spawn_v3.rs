@@ -898,6 +898,26 @@ fn close_binding(menu: &mut Menu) {
 }
 
 fn binding_input(menu: &mut Menu, pressed: Option<Chord>, hit: Option<Target>, cmd: Option<Command>) {
+    binding_input_with_owner_name(menu, pressed, hit, cmd, |_| None);
+}
+
+fn binding_input_state(state: &mut State, pressed: Option<Chord>, hit: Option<Target>, cmd: Option<Command>) {
+    let displaced = state
+        .v3
+        .binding
+        .and_then(|edit| edit.draft.map(|key| (edit.index, key)))
+        .and_then(|(cur, key)| state.v3.bindings.find(key).filter(|&owner| owner != cur))
+        .map(|owner| shortcuts::label(state, owner));
+    binding_input_with_owner_name(&mut state.v3, pressed, hit, cmd, move |_| displaced.clone());
+}
+
+fn binding_input_with_owner_name(
+    menu: &mut Menu,
+    pressed: Option<Chord>,
+    hit: Option<Target>,
+    cmd: Option<Command>,
+    owner_name: impl Fn(usize) -> Option<String>,
+) {
     let Some(mut edit) = menu.binding else { return };
     if matches!(hit, Some(Target::Back | Target::BindingButton(BINDING_CANCEL))) {
         close_binding(menu);
@@ -975,23 +995,28 @@ fn binding_input(menu: &mut Menu, pressed: Option<Chord>, hit: Option<Target>, c
             _ => None,
         };
         if let Some(chord) = chord {
-            if menu.f4.enabled && chord.and_then(|key|menu.bindings.find(key)).is_some_and(|owner|owner!=edit.index){
-                edit.error=Some(("快捷键已被其他功能使用，请换一个键。","Shortcut already in use. Choose another key."));
-                menu.binding=Some(edit);
-                return;
-            }
+            let displaced_owner = chord
+                .and_then(|key| menu.bindings.find(key))
+                .filter(|&owner| owner != edit.index);
+            let displaced_label = displaced_owner.and_then(&owner_name);
             let saved = path().is_some_and(|path| {
                 menu.bindings.save(&path.with_file_name(hotkeys::FILE), edit.index, chord)
                     .inspect_err(|error| tracing::warn!(%error, "mandymenu: shortcut save failed"))
                     .is_ok()
             });
             if saved {
-                let (cn, english) = if chord.is_some() {
-                    ("快捷键已保存", "Shortcut saved")
+                if let Some(prev_name) = displaced_label {
+                    menu.notice(
+                        format!("快捷键已覆盖保存（原「{prev_name}」已解除）"),
+                        format!("Shortcut replaced ({prev_name} unbound)"),
+                    );
+                } else if displaced_owner.is_some() {
+                    menu.notice("快捷键已覆盖保存", "Shortcut replaced");
+                } else if chord.is_some() {
+                    menu.notice("快捷键已保存", "Shortcut saved");
                 } else {
-                    ("快捷键已清除", "Shortcut cleared")
-                };
-                menu.notice(cn, english);
+                    menu.notice("快捷键已清除", "Shortcut cleared");
+                }
                 close_binding(menu);
                 return;
             }
@@ -1178,7 +1203,7 @@ fn read_input(
     }
     if state.v3.binding.is_some() {
         let hit = pointer.filter(|p| p.click).map(|p| p.target);
-        binding_input(&mut state.v3, chords.next(), hit, cmd);
+        binding_input_state(state, chords.next(), hit, cmd);
         return None;
     }
     if state.v3.swap.picker.is_some() {
@@ -1531,16 +1556,12 @@ fn requested(menu: &Menu, entry: Entry) -> Option<bool> {
         Entry::V5(crate::v5_features::V5Op::SprintIndoors) => Some(menu.prefs.sprint_indoors),
         Entry::V5(crate::v5_features::V5Op::OpenCarry) => Some(menu.prefs.open_carry),
         Entry::V5(crate::v5_features::V5Op::VehAutoStrip) => Some(menu.prefs.veh_auto_strip),
-        Entry::V5(crate::v5_features::V5Op::DualWield) => Some(menu.prefs.dual_wield),
         Entry::V5(crate::v5_features::V5Op::DrivebyAny) => Some(menu.prefs.driveby_any),
         Entry::V5(crate::v5_features::V5Op::PerfectAim) => Some(menu.prefs.perfect_aim),
-        Entry::V5(crate::v5_features::V5Op::DiveShoot) => Some(menu.prefs.dive_shoot),
         Entry::V5(crate::v5_features::V5Op::HostageShield) => Some(menu.prefs.hostage_shield),
         Entry::V5(crate::v5_features::V5Op::ProneRestored) => Some(menu.prefs.prone_restored),
         Entry::V5(crate::v5_features::V5Op::DirMovement) => Some(menu.prefs.dir_movement),
         Entry::V5(crate::v5_features::V5Op::EuphoriaHighfall) => Some(menu.prefs.euphoria_highfall),
-        Entry::V5(crate::v5_features::V5Op::CyberGrapple) => Some(menu.prefs.cyber_grapple),
-        Entry::V5(crate::v5_features::V5Op::CyberSuperman) => Some(menu.prefs.cyber_superman),
         Entry::Scene(op) => scene::setting(menu,op),
         Entry::Existing(Choice::God(_)) => Some(switches.god),
         Entry::Existing(Choice::NeverWanted) => Some(switches.wanted),
@@ -1604,21 +1625,9 @@ fn options(menu: &Menu, entry: Entry) -> Option<(usize, Vec<String>)> {
             menu.prefs.esp_sonar_loot.min(3),
             &[("全部战利品", "All Loot"), ("仅收集品与珠宝", "Collectibles & Valuables"), ("仅武器与弹药", "Weapons & Ammo"), ("关闭", "Off")],
         ),
-        Entry::V5(crate::v5_features::V5Op::DiveStyle) => (
-            u8::from(menu.prefs.dive_style_roll),
-            &crate::v5_features::DIVE_STYLE_NAMES,
-        ),
-        Entry::V5(crate::v5_features::V5Op::DiveSlomo) => (
-            menu.prefs.dive_slomo.min(2),
-            &crate::v5_features::DIVE_SLOMO_NAMES,
-        ),
         Entry::V5(crate::v5_features::V5Op::RagdollDemand) => (
             menu.prefs.ragdoll_demand.min(4),
             &crate::v5_features::RAGDOLL_DEMAND_NAMES,
-        ),
-        Entry::V5(crate::v5_features::V5Op::CyberHeatVision) => (
-            menu.prefs.cyber_heat_vision.min(3),
-            &crate::v5_features::HEAT_VISION_NAMES,
         ),
         Entry::Existing(Choice::Language) => {
             (u8::from(menu.prefs.english), &[("简体中文", "简体中文"), ("English", "English")])
@@ -1721,20 +1730,8 @@ fn apply_value(menu: &mut Menu, entry: Entry, value: usize) {
         Entry::V5(crate::v5_features::V5Op::PersistentCarSelect) => {
             crate::v5_features::select_garage_occupied_index(value);
         }
-        Entry::V5(crate::v5_features::V5Op::DiveStyle) if value < 2 => {
-            menu.prefs.dive_style_roll = value == 1;
-            menu.save();
-        }
-        Entry::V5(crate::v5_features::V5Op::DiveSlomo) if value < 3 => {
-            menu.prefs.dive_slomo = value as u8;
-            menu.save();
-        }
         Entry::V5(crate::v5_features::V5Op::RagdollDemand) if value < 5 => {
             menu.prefs.ragdoll_demand = value as u8;
-            menu.save();
-        }
-        Entry::V5(crate::v5_features::V5Op::CyberHeatVision) if value < 4 => {
-            menu.prefs.cyber_heat_vision = value as u8;
             menu.save();
         }
         Entry::Existing(Choice::Language) => {
@@ -2251,12 +2248,6 @@ fn activate(state: &mut State, base: usize, entry: Entry) -> Option<Choice> {
                         menu.notice("私人车库暂无可移除车辆", "No saved vehicle to remove");
                     }
                 }
-                V5Op::DualWield => {
-                    menu.prefs.dual_wield = !menu.prefs.dual_wield;
-                    menu.save();
-                    let (zh, en) = if menu.prefs.dual_wield { ("开启", "On") } else { ("关闭", "Off") };
-                    menu.notice(format!("左手真 3D 双持 · {zh}"), format!("True 3D Dual Wield · {en}"));
-                }
                 V5Op::DrivebyAny => {
                     menu.prefs.driveby_any = !menu.prefs.driveby_any;
                     menu.save();
@@ -2268,31 +2259,6 @@ fn activate(state: &mut State, base: usize, entry: Entry) -> Option<Choice> {
                     menu.save();
                     let (zh, en) = if menu.prefs.perfect_aim { ("开启", "On") } else { ("关闭", "Off") };
                     menu.notice(format!("精准零散布射击 · {zh}"), format!("Perfect Aim · {en}"));
-                }
-                V5Op::DiveShoot => {
-                    menu.prefs.dive_shoot = !menu.prefs.dive_shoot;
-                    menu.save();
-                    let (zh, en) = if menu.prefs.dive_shoot { ("开启", "On") } else { ("关闭", "Off") };
-                    menu.notice(format!("马克思佩恩飞扑慢镜射击 · {zh}"), format!("Shootdodge Dive · {en}"));
-                }
-                V5Op::DiveStyle => {
-                    menu.prefs.dive_style_roll = !menu.prefs.dive_style_roll;
-                    menu.save();
-                    let (zh, en) = crate::v5_features::DIVE_STYLE_NAMES[usize::from(menu.prefs.dive_style_roll)];
-                    menu.notice(format!("飞扑姿态 · {zh}"), format!("Dive Style · {en}"));
-                }
-                V5Op::DiveSlomo => {
-                    menu.prefs.dive_slomo = (menu.prefs.dive_slomo + 1) % 3;
-                    menu.save();
-                    let (zh, en) = crate::v5_features::DIVE_SLOMO_NAMES[usize::from(menu.prefs.dive_slomo)];
-                    menu.notice(format!("飞扑慢镜倍率 · {zh}"), format!("Dive Bullet Time · {en}"));
-                }
-                V5Op::DiveTrigger => {
-                    if !menu.prefs.dive_shoot {
-                        menu.prefs.dive_shoot = true;
-                        menu.save();
-                    }
-                    crate::v5_features::pulse_p3_action(crate::v5_features::P3_ACT_DIVE);
                 }
                 V5Op::HostageShield => {
                     menu.prefs.hostage_shield = !menu.prefs.hostage_shield;
@@ -2337,74 +2303,6 @@ fn activate(state: &mut State, base: usize, entry: Entry) -> Option<Choice> {
                         menu.save();
                     }
                     crate::v5_features::pulse_p3_action(crate::v5_features::P3_ACT_RAGDOLL);
-                }
-                V5Op::CyberGrapple => {
-                    menu.prefs.cyber_grapple = !menu.prefs.cyber_grapple;
-                    if menu.prefs.cyber_grapple && menu.prefs.cyber_superman {
-                        menu.prefs.cyber_superman = false;
-                        menu.notice("200m 磁力抓钩 · 开启（已自动切出超人神明模式）", "200m Mag-Grapple · On (Apex Mode disabled)");
-                    } else {
-                        let (zh, en) = if menu.prefs.cyber_grapple { ("开启", "On") } else { ("关闭", "Off") };
-                        menu.notice(format!("200m 磁力抓钩 · {zh}"), format!("200m Mag-Grapple · {en}"));
-                    }
-                    menu.save();
-                }
-                V5Op::GrappleFireZip => {
-                    if !menu.prefs.cyber_grapple {
-                        menu.prefs.cyber_grapple = true;
-                        menu.prefs.cyber_superman = false;
-                        menu.save();
-                    }
-                    crate::v5_features::pulse_p4_action(crate::v5_features::P4_ACT_GRAPPLE_ZIP);
-                }
-                V5Op::GrappleFireDual => {
-                    if !menu.prefs.cyber_grapple {
-                        menu.prefs.cyber_grapple = true;
-                        menu.prefs.cyber_superman = false;
-                        menu.save();
-                    }
-                    crate::v5_features::pulse_p4_action(crate::v5_features::P4_ACT_GRAPPLE_DUAL);
-                }
-                V5Op::CyberSuperman => {
-                    menu.prefs.cyber_superman = !menu.prefs.cyber_superman;
-                    if menu.prefs.cyber_superman && menu.prefs.cyber_grapple {
-                        menu.prefs.cyber_grapple = false;
-                        menu.notice("超人 / 终结者神明模式 · 开启（已自动收回磁力抓钩）", "Apex God Mode · On (Mag-Grapple disabled)");
-                    } else {
-                        let (zh, en) = if menu.prefs.cyber_superman { ("开启", "On") } else { ("关闭", "Off") };
-                        menu.notice(format!("超人 / 终结者神明模式 · {zh}"), format!("Apex God Mode · {en}"));
-                    }
-                    menu.save();
-                }
-                V5Op::SupermanFlight => {
-                    if !menu.prefs.cyber_superman {
-                        menu.prefs.cyber_superman = true;
-                        menu.prefs.cyber_grapple = false;
-                        menu.save();
-                    }
-                    crate::v5_features::pulse_p4_action(crate::v5_features::P4_ACT_SUPER_FLIGHT);
-                }
-                V5Op::SupermanGrabThrow => {
-                    if !menu.prefs.cyber_superman {
-                        menu.prefs.cyber_superman = true;
-                        menu.prefs.cyber_grapple = false;
-                        menu.save();
-                    }
-                    crate::v5_features::pulse_p4_action(crate::v5_features::P4_ACT_SUPER_GRAB_THROW);
-                }
-                V5Op::CyberHeatVision => {
-                    menu.prefs.cyber_heat_vision = (menu.prefs.cyber_heat_vision + 1) % 4;
-                    menu.save();
-                    let (zh, en) = crate::v5_features::HEAT_VISION_NAMES[usize::from(menu.prefs.cyber_heat_vision)];
-                    menu.notice(format!("超人热视线档位 · {zh}"), format!("Heat Vision · {en}"));
-                }
-                V5Op::SupermanHeatFire => {
-                    if !menu.prefs.cyber_superman {
-                        menu.prefs.cyber_superman = true;
-                        menu.prefs.cyber_grapple = false;
-                        menu.save();
-                    }
-                    crate::v5_features::trigger_heat_vision_burst();
                 }
             }
             menu.revise();
@@ -2767,20 +2665,13 @@ pub(super) fn finish_tick(state: &mut State, base: usize, focused: bool) {
         sprint_indoors: focused && state.v3.prefs.sprint_indoors,
         open_carry: focused && state.v3.prefs.open_carry,
         veh_auto_strip: focused && state.v3.prefs.veh_auto_strip,
-        dual_wield: focused && state.v3.prefs.dual_wield,
         driveby_any: focused && state.v3.prefs.driveby_any,
         perfect_aim: focused && state.v3.prefs.perfect_aim,
-        dive_shoot: focused && state.v3.prefs.dive_shoot,
-        dive_style_roll: state.v3.prefs.dive_style_roll,
-        dive_slomo: state.v3.prefs.dive_slomo,
         hostage_shield: focused && state.v3.prefs.hostage_shield,
         prone_restored: focused && state.v3.prefs.prone_restored,
         dir_movement: focused && state.v3.prefs.dir_movement,
         euphoria_highfall: focused && state.v3.prefs.euphoria_highfall,
         ragdoll_demand: if focused { state.v3.prefs.ragdoll_demand } else { 0 },
-        cyber_grapple: focused && state.v3.prefs.cyber_grapple && !state.v3.prefs.cyber_superman,
-        cyber_superman: focused && state.v3.prefs.cyber_superman,
-        cyber_heat_vision: state.v3.prefs.cyber_heat_vision,
     });
     if focused {
         crate::v5_features::poll_host_tick();
@@ -2898,19 +2789,15 @@ fn collect_active_protocol_mask(menu: &Menu) -> u64 {
     set(BIT_AR_GPS, menu.prefs.ar_gps_chevrons);
     set(BIT_X3GPS, menu.prefs.x3gps_smart);
     set(BIT_CITY_HACK, menu.prefs.esp_enabled && menu.prefs.esp_cyberdeck && menu.prefs.esp_city_hack);
-    // CyberMenu v5.0 Phases 2-4 (45..57)
+    // CyberMenu v5.1 Phases 2-3
     set(BIT_AUTO_STRIP_TRACKER, menu.prefs.veh_auto_strip);
-    set(BIT_DUAL_WIELD, menu.prefs.dual_wield);
     set(BIT_DRIVEBY_ANY, menu.prefs.driveby_any);
     set(BIT_PERFECT_AIM, menu.prefs.perfect_aim);
-    set(BIT_DIVE_SHOOT, menu.prefs.dive_shoot);
     set(BIT_HOSTAGE_SHIELD, menu.prefs.hostage_shield);
     set(BIT_PRONE_RESTORED, menu.prefs.prone_restored);
     set(BIT_DIR_MOVEMENT, menu.prefs.dir_movement);
     set(BIT_EUPHORIA_HIGHFALL, menu.prefs.euphoria_highfall);
     set(BIT_RAGDOLL_DEMAND, menu.prefs.ragdoll_demand > 0);
-    set(BIT_CYBER_GRAPPLE, menu.prefs.cyber_grapple && !menu.prefs.cyber_superman);
-    set(BIT_CYBER_SUPERMAN, menu.prefs.cyber_superman);
     m
 }
 
@@ -3844,16 +3731,6 @@ fn render_entry(state: &State, label: String, entry: Entry) -> (Row, String) {
                         ),
                     )
                 }
-                V5Op::DualWield => row(
-                    menu.tr("左手真 3D 双持", "True 3D Dual Wield").into(),
-                    on_off(menu.prefs.dual_wield),
-                    true,
-                    menu.prefs.dual_wield,
-                    menu.tr(
-                        "左手挂载实体 3D 副武器并与主手同步瞄准齐射，收枪或上车自动清理无残留。",
-                        "Attaches a real 3D off-hand weapon synchronized with primary fire and cleans up on holster or vehicle entry.",
-                    ),
-                ),
                 V5Op::DrivebyAny => row(
                     menu.tr("车内全武器车窗射击", "Drive-By Any Weapon").into(),
                     on_off(menu.prefs.driveby_any),
@@ -3872,52 +3749,6 @@ fn render_entry(state: &State, label: String, entry: Entry) -> (Row, String) {
                     menu.tr(
                         "去除腰射、移动与连发的随机弹道散布，仅对本地主角生效且敌人保持原版散布。",
                         "Removes random hip-fire and moving bullet spread for the local player while leaving enemies unchanged.",
-                    ),
-                ),
-                V5Op::DiveShoot => row(
-                    menu.tr("马克思佩恩飞扑慢镜射击", "Shootdodge Dive & Shoot").into(),
-                    on_off(menu.prefs.dive_shoot),
-                    true,
-                    menu.prefs.dive_shoot,
-                    menu.tr(
-                        "瞄准加跳跃或按独立热键向任意方向飞扑并全程 360° 开火，含 0.35 秒闪避无敌帧与防穿墙贴地。",
-                        "Dive in any direction while aiming and firing 360° mid-air and prone, with 0.35s i-frames and ground conformity.",
-                    ),
-                ),
-                V5Op::DiveStyle => {
-                    let (zh, en) = crate::v5_features::DIVE_STYLE_NAMES[usize::from(menu.prefs.dive_style_roll)];
-                    row(
-                        menu.tr("飞扑姿态样式", "Dive Style").into(),
-                        menu.tr(zh, en),
-                        true,
-                        menu.prefs.dive_shoot,
-                        menu.tr(
-                            "在经典马克思佩恩四向飞扑与 360° 战术翻滚姿态间切换。",
-                            "Switch between classic 4-way Shootdodge dive and 360° tactical roll.",
-                        ),
-                    )
-                }
-                V5Op::DiveSlomo => {
-                    let (zh, en) = crate::v5_features::DIVE_SLOMO_NAMES[usize::from(menu.prefs.dive_slomo.min(2))];
-                    row(
-                        menu.tr("飞扑慢镜 · 子弹时间倍率", "Shootdodge · Bullet Time").into(),
-                        menu.tr(zh, en),
-                        true,
-                        menu.prefs.dive_slomo != 0,
-                        menu.tr(
-                            "控制飞扑期间自动生效的子弹时间倍率，落地结束平滑恢复原速且不干扰原生专注槽。",
-                            "Controls automatic bullet time during Shootdodge and smoothly restores 1.0x on recovery.",
-                        ),
-                    )
-                }
-                V5Op::DiveTrigger => row(
-                    menu.tr("飞扑慢镜 · 独立触发键", "Shootdodge · Trigger Key").into(),
-                    menu.tr("立即飞扑", "Dive"),
-                    true,
-                    false,
-                    menu.tr(
-                        "不依赖瞄准加跳跃，直接触发一次全向飞扑慢镜射击；默认留空，可按 K 自由绑定。",
-                        "Directly triggers a Shootdodge dive via a custom hotkey; unbound by default.",
                     ),
                 ),
                 V5Op::HostageShield => row(
@@ -3991,89 +3822,6 @@ fn render_entry(state: &State, label: String, entry: Entry) -> (Row, String) {
                     menu.tr(
                         "按所选姿态随时在空中或地面扑街假摔；默认留空，可按 K 自由绑定。",
                         "Fires the selected ragdoll stunt immediately; unbound by default.",
-                    ),
-                ),
-                V5Op::CyberGrapple => row(
-                    menu.tr("200m 磁力抓钩", "200m Mag-Grapple").into(),
-                    on_off(menu.prefs.cyber_grapple),
-                    true,
-                    menu.prefs.cyber_grapple,
-                    menu.tr(
-                        "纯物理 200m 抓钩义体：单点飞荡自动翻上屋顶、车顶稳定冲浪、双锚点把两车弹弓互撞，按 X 释放绳索。",
-                        "200m physics grapple for rooftop zip-and-vault, vehicle roof surfing, and dual-anchor vehicle slingshot; press X to release.",
-                    ),
-                ),
-                V5Op::GrappleFireZip => row(
-                    menu.tr("磁力抓钩 · 单点飞荡键", "Mag-Grapple · Zip Fire").into(),
-                    menu.tr("发射飞荡", "Zip"),
-                    true,
-                    false,
-                    menu.tr(
-                        "向 200m 内准星目标发射单点磁力抓钩并牵引飞荡；默认留空，按 K 自由绑定。",
-                        "Fires a 200m single-anchor grapple tether toward the crosshair target.",
-                    ),
-                ),
-                V5Op::GrappleFireDual => row(
-                    menu.tr("磁力抓钩 · 双锚弹弓键", "Mag-Grapple · Dual Slingshot").into(),
-                    menu.tr("双锚连结", "Tether"),
-                    true,
-                    false,
-                    menu.tr(
-                        "首次按下锁定锚点 A，再次按下锁定锚点 B 并收紧弹弓绳索使两目标高速互撞。",
-                        "Locks Anchor A on first press and Anchor B on second press to reel both targets together.",
-                    ),
-                ),
-                V5Op::CyberSuperman => row(
-                    menu.tr("超人 / 终结者神明模式", "Superman / Apex God Mode").into(),
-                    on_off(menu.prefs.cyber_superman),
-                    true,
-                    menu.prefs.cyber_superman,
-                    menu.tr(
-                        "解锁 1200 MPH 音障飞行、撞穿车流、单手举甩汽车与客机、空中按 F 扯出驾驶员及四档热视线；与磁力抓钩互斥。",
-                        "Supersonic 1200 mph flight, traffic smash-through, vehicle carry/throw, F to rip drivers, and 4-tier Heat Vision.",
-                    ),
-                ),
-                V5Op::SupermanFlight => row(
-                    menu.tr("超人神明 · 起飞与降落键", "Apex · Toggle Flight").into(),
-                    menu.tr("悬停 / 飞行", "Flight"),
-                    true,
-                    false,
-                    menu.tr(
-                        "在神明模式下切换悬停与超音速飞行，飞行中 WASD 控向、空格爬升、Ctrl 下降、Shift 音障加速。",
-                        "Toggles hover and supersonic flight using WASD, Space, Ctrl, and Shift boost.",
-                    ),
-                ),
-                V5Op::SupermanGrabThrow => row(
-                    menu.tr("超人神明 · 举甩载具键", "Apex · Grab & Throw Vehicle").into(),
-                    menu.tr("举起 / 甩出", "Grab / Hurl"),
-                    true,
-                    false,
-                    menu.tr(
-                        "首次按下单手举起准星对准或身旁载具，再次按下沿镜头方向高速投掷甩出。",
-                        "Lifts the aimed or nearest vehicle overhead on first press and hurls it along camera aim on second press.",
-                    ),
-                ),
-                V5Op::CyberHeatVision => {
-                    let (zh, en) = crate::v5_features::HEAT_VISION_NAMES[usize::from(menu.prefs.cyber_heat_vision.min(3))];
-                    row(
-                        menu.tr("超人热视线 · 激光档位", "Heat Vision · Beam Mode").into(),
-                        menu.tr(zh, en),
-                        true,
-                        menu.prefs.cyber_superman,
-                        menu.tr(
-                            "切换神明模式下的双眼热视线威力：灼烧点燃、激光切割、高能爆破或自动锁头。",
-                            "Switch twin ocular Heat Vision tiers: Burn, Cut, Blast, or Headlock.",
-                        ),
-                    )
-                }
-                V5Op::SupermanHeatFire => row(
-                    menu.tr("超人热视线 · 发射键", "Heat Vision · Fire Beam").into(),
-                    menu.tr("发射热视线", "Fire"),
-                    true,
-                    false,
-                    menu.tr(
-                        "触发当前档位的双目热视线光束与打击效果；默认留空，按 K 自由绑定。",
-                        "Fires twin ocular Heat Vision beams using the selected tier; unbound by default.",
                     ),
                 ),
             };
@@ -4593,13 +4341,17 @@ fn render_editor(state: &State, edit: BindingEdit) -> crate::overlay::Editor {
         menu.tr("现在可录入 Enter、Esc、Tab 和方向键。", "Enter, Esc, Tab and arrow keys are now recordable.").into()
     } else if let Some(owner) = owner {
         let name = shortcuts::label(state, owner);
-        if menu.prefs.english { format!("Already bound to {name}.") } else { format!("当前用于「{name}」。") }
+        if menu.prefs.english {
+            format!("Currently bound to {name}. Saving will replace it.")
+        } else {
+            format!("当前用于「{name}」，保存后将自动覆盖。")
+        }
     } else if edit.draft.is_some() {
-        menu.tr("仅检查 MandyMenu 内重复绑定。菜单关闭时触发。", "Only MandyMenu duplicates are checked. Active when the menu is closed.").into()
+        menu.tr("仅检查 CyberMenu 内重复绑定。菜单关闭时触发。", "Only CyberMenu duplicates are checked. Active when the menu is closed.").into()
     } else {
         menu.tr("点击按键框可录入 Enter、Esc、Tab 和方向键。", "Select the key field to record Enter, Esc, Tab or the arrow keys.").into()
     };
-    let save = if owner.is_some() && !menu.f4.enabled { menu.tr("替换并保存", "Replace & save") } else { menu.tr("保存", "Save") };
+    let save = if owner.is_some() { menu.tr("替换并保存", "Replace & save") } else { menu.tr("保存", "Save") };
     crate::overlay::Editor {
         title: format!("{} · {}", menu.tr("设置快捷键", "Set shortcut"), shortcuts::label(state, edit.index)),
         previous: format!("{} · {}", menu.tr("当前绑定", "Current shortcut"),
@@ -4612,7 +4364,7 @@ fn render_editor(state: &State, edit: BindingEdit) -> crate::overlay::Editor {
         draft_is_key: edit.draft.is_some() && edit.recording == KeyRecording::Idle,
         draft_active: edit.focus == BINDING_DRAFT || edit.recording != KeyRecording::Idle,
         message,
-        buttons: [(save.into(), edit.draft.is_some() && (!menu.f4.enabled || owner.is_none()) && edit.recording == KeyRecording::Idle),
+        buttons: [(save.into(), edit.draft.is_some() && edit.recording == KeyRecording::Idle),
             (menu.tr("清除绑定", "Clear shortcut").into(), old.is_some() && edit.recording == KeyRecording::Idle),
             (menu.tr("取消", "Cancel").into(), true)],
         focus: edit.focus,

@@ -1851,6 +1851,10 @@ struct Phase2State {
     std::uint32_t db_held_on_foot{};
     ULONGLONG db_draw_until_ms{};
     ULONGLONG db_last_draw_try_ms{};
+
+    // 同帧脚本线程去重
+    std::uint32_t last_game_frame{};
+    std::uint32_t last_tick_flags{};
 };
 
 Phase2State g_p2{};
@@ -3172,16 +3176,29 @@ inline void step_driveby_runtime(
 // ============================================================================
 
 inline int tick_locked(std::uintptr_t base, std::uint32_t flags, V5Phase2StatusOut& out) noexcept {
+    if (guarded_ammo_vm<std::int32_t>(base, network_script) ||
+        guarded_ammo_vm<std::int32_t>(base, script_id) <= 0 ||
+        guarded_ammo_vm<std::uint8_t>(base, waypoint_detail::switching_player)) {
+        return 0;
+    }
+    const auto cur_frame = guarded_ammo_vm<std::uint32_t>(base, frame_count);
+    if (flags == g_p2.last_tick_flags &&
+        !g_p2.pending_spawn.active &&
+        cur_frame != 0u &&
+        cur_frame == g_p2.last_game_frame) {
+        return 0;
+    }
     const auto me = player_token(base);
     if (!me.player || !me.handle || valid_ped(base, me.handle) != me.player) {
         sync_perfect_aim(base, false);
         sync_driveby_hooks(base, false, g_p2.has_driveby_helpers);
-        dw_despawn_offhand(base);
         return 0;
     }
     const auto me_ref = player(base);
     Position here{};
     if (me_ref.empty() || !police_v24::read_position(me.player, here) || !valid_position(here)) return 0;
+    g_p2.last_game_frame = cur_frame;
+    g_p2.last_tick_flags = flags;
 
     const ULONGLONG now_ms = GetTickCount64();
 
@@ -3193,17 +3210,14 @@ inline int tick_locked(std::uintptr_t base, std::uint32_t flags, V5Phase2StatusO
     // 2. 车库异步流式生成与落稳/车灯重建守卫
     step_garage_spawns(base, now_ms);
 
-    // 3. 真 3D 双持武器
-    step_dual_wield(base, me, me_ref, here, (flags & kFlagDualWield) != 0u, now_ms);
-
-    // 4. 全武器载具/摩托射击
+    // 3. 全武器载具/摩托射击
     step_driveby_runtime(base, me, me_ref, (flags & kFlagDrivebyAny) != 0u, now_ms);
 
-    // 5. 完美瞄准
+    // 4. 完美瞄准
     const bool pa_installed = sync_perfect_aim(base, (flags & kFlagPerfectAim) != 0u);
 
-    out.dual_wield_active = g_p2.offhand.active ? 1u : 0u;
-    out.dual_wield_shots = g_p2.dw_shots;
+    out.dual_wield_active = 0u;
+    out.dual_wield_shots = 0u;
     out.driveby_hook_installed = g_db_hooks_installed ? 1u : 0u;
     out.perfect_aim_hook_installed = pa_installed ? 1u : 0u;
     out.trackers_stripped = g_p2.trackers_stripped;

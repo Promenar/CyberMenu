@@ -3311,8 +3311,6 @@ void draw_world_scene(DrawCtx& d, const RenderFrame& f) noexcept {
         draw_reflex_parry_hud(d, f);
         draw_animated_reticle(d, f, pal);
     }
-    draw_v5_grapple_hud(d, f, pal);
-    draw_v5_superman_hud(d, f, pal);
     draw_v5_tactical_hud(d, f, pal);
     draw_cctv_viewfinder(d, f);
 }
@@ -4003,8 +4001,7 @@ extern "C" int mandy_esp_hud_test_layered(
                 if (a == 0) ++transparent; else ++opaque_like;
             }
             const bool fullscreen_tint =
-                (frame1->sonar_time >= 0.0f || frame1->arsenal.scanner_anim > 0.01f ||
-                 frame1->v5_ext.sonic_boom_flash > 0);
+                (frame1->sonar_time >= 0.0f || frame1->arsenal.scanner_anim > 0.01f);
             if (rc == 0 && (opaque_like < 200 || (!fullscreen_tint && transparent < 200))) rc = -11;
         }
 

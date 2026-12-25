@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use crate::v5_garage::{
     self, GarageStore, V5GarageVehicleRecord, V5Phase2StatusOut, FLAG_AUTO_STRIP_TRACKER,
-    FLAG_DRIVEBY_ANY, FLAG_DUAL_WIELD, FLAG_PERFECT_AIM, GARAGE_MAX_SLOTS,
+    FLAG_DRIVEBY_ANY, FLAG_PERFECT_AIM, GARAGE_MAX_SLOTS,
 };
 
 /// 供 `v5_phase1_gps_loot.hpp` 调用的无栈破坏跳板：
@@ -51,30 +51,12 @@ pub(crate) const SONAR_LOOT_NAMES: [&str; 4] = [
     "关闭",
 ];
 
-pub(crate) const DIVE_STYLE_NAMES: [(&str, &str); 2] = [
-    ("四向飞扑", "4-Way Dive"),
-    ("360° 战术翻滚", "360° Tactical Roll"),
-];
-
-pub(crate) const DIVE_SLOMO_NAMES: [(&str, &str); 3] = [
-    ("关闭", "Off"),
-    ("0.50× 轻微缓速", "0.50x Mild"),
-    ("0.35× 电影慢镜", "0.35x Cinematic"),
-];
-
 pub(crate) const RAGDOLL_DEMAND_NAMES: [(&str, &str); 5] = [
     ("关闭", "Off"),
     ("经典空中扑街", "Classic Flop"),
     ("海豚鱼跃飞扑", "Dolphin Dive"),
     ("踩香蕉滑倒", "Banana Slip"),
     ("Euphoria 踉跄", "Euphoria Stumble"),
-];
-
-pub(crate) const HEAT_VISION_NAMES: [(&str, &str); 4] = [
-    ("灼烧点燃", "Burn"),
-    ("激光切割", "Cut"),
-    ("高能爆破", "Blast"),
-    ("自动锁头", "Headlock"),
 ];
 
 pub(crate) const CMD_CCTV_HIJACK: u32 = 30;
@@ -86,20 +68,12 @@ pub(crate) const CMD_ALARM_DISARM: u32 = 35;
 pub(crate) const CMD_ALARM_DECOY: u32 = 36;
 pub(crate) const CMD_PED_SIPHON: u32 = 37;
 
-pub(crate) const P3_ACT_DIVE: u32 = 1 << 0;
 pub(crate) const P3_ACT_HOSTAGE_GRAB: u32 = 1 << 1;
 pub(crate) const P3_ACT_HOSTAGE_THROW: u32 = 1 << 2;
 pub(crate) const P3_ACT_HOSTAGE_KO: u32 = 1 << 3;
 pub(crate) const P3_ACT_HOSTAGE_EXEC: u32 = 1 << 4;
 pub(crate) const P3_ACT_RAGDOLL: u32 = 1 << 5;
 pub(crate) const P3_ACT_TOGGLE_DIR_MOVE: u32 = 1 << 6;
-
-pub(crate) const P4_ACT_GRAPPLE_ZIP: u32 = 1 << 0;
-pub(crate) const P4_ACT_GRAPPLE_DUAL: u32 = 1 << 1;
-pub(crate) const P4_ACT_GRAPPLE_RELEASE: u32 = 1 << 2;
-pub(crate) const P4_ACT_SUPER_FLIGHT: u32 = 1 << 3;
-pub(crate) const P4_ACT_SUPER_GRAB_THROW: u32 = 1 << 4;
-pub(crate) const P4_ACT_SUPER_RIP_DRIVER: u32 = 1 << 5;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum V5Op {
@@ -120,14 +94,9 @@ pub(crate) enum V5Op {
     PersistentCarSelect,
     PersistentSetSlot,
     PersistentCarRemove,
-    DualWield,
     DrivebyAny,
     PerfectAim,
     // Phase 3
-    DiveShoot,
-    DiveStyle,
-    DiveSlomo,
-    DiveTrigger,
     HostageShield,
     HostageTrigger,
     ProneRestored,
@@ -135,15 +104,6 @@ pub(crate) enum V5Op {
     EuphoriaHighfall,
     RagdollDemand,
     RagdollTrigger,
-    // Phase 4
-    CyberGrapple,
-    GrappleFireZip,
-    GrappleFireDual,
-    CyberSuperman,
-    SupermanFlight,
-    SupermanGrabThrow,
-    CyberHeatVision,
-    SupermanHeatFire,
 }
 
 #[repr(C)]
@@ -457,14 +417,6 @@ unsafe extern "C" {
         out: *mut V5Phase3StatusOut,
     ) -> i32;
     fn mandy_v5_p3_test() -> i32;
-    fn mandy_v5_p4_tick(
-        base: usize,
-        flags: u32,
-        heat_mode: u32,
-        action_bits: u32,
-        out: *mut V5Phase4HudOut,
-    ) -> i32;
-    fn mandy_v5_p4_test() -> i32;
 }
 
 #[link(name = "user32")]
@@ -485,22 +437,14 @@ pub(crate) struct V5Config {
     pub open_carry: bool,
     // Phase 2
     pub veh_auto_strip: bool,
-    pub dual_wield: bool,
     pub driveby_any: bool,
     pub perfect_aim: bool,
     // Phase 3
-    pub dive_shoot: bool,
-    pub dive_style_roll: bool,
-    pub dive_slomo: u8,
     pub hostage_shield: bool,
     pub prone_restored: bool,
     pub dir_movement: bool,
     pub euphoria_highfall: bool,
     pub ragdoll_demand: u8,
-    // Phase 4
-    pub cyber_grapple: bool,
-    pub cyber_superman: bool,
-    pub cyber_heat_vision: u8,
 }
 
 #[derive(Clone)]
@@ -630,20 +574,15 @@ fn normalize_garage_selection(rt: &mut V5Runtime) {
 }
 
 fn any_p2_cfg(c: &V5Config) -> bool {
-    c.veh_auto_strip || c.dual_wield || c.driveby_any || c.perfect_aim
+    c.veh_auto_strip || c.driveby_any || c.perfect_aim
 }
 
 fn any_p3_cfg(c: &V5Config) -> bool {
-    c.dive_shoot
-        || c.hostage_shield
+    c.hostage_shield
         || c.prone_restored
         || c.dir_movement
         || c.euphoria_highfall
         || c.ragdoll_demand > 0
-}
-
-fn any_p4_cfg(c: &V5Config) -> bool {
-    c.cyber_grapple || c.cyber_superman
 }
 
 fn recompute_active(rt: &V5Runtime) -> bool {
@@ -655,14 +594,11 @@ fn recompute_active(rt: &V5Runtime) -> bool {
         || gl_on
         || any_p2_cfg(&rt.cfg)
         || any_p3_cfg(&rt.cfg)
-        || any_p4_cfg(&rt.cfg)
         || rt.had_world_active
         || rt.had_gl_active
         || rt.had_p2_active
         || rt.had_p3_active
-        || rt.had_p4_active
         || rt.p3_action_bits != 0
-        || rt.p4_action_bits != 0
         || !rt.garage_pending.is_empty()
         || (!rt.garage_auto_restored && rt.garage.occupied_count() > 0)
         || CCTV_ACTIVE.load(Ordering::Relaxed)
@@ -670,10 +606,7 @@ fn recompute_active(rt: &V5Runtime) -> bool {
         || WARP_SEQ.load(Ordering::Relaxed) != rt.world_status.last_warp_seq
 }
 
-pub(crate) fn configure(mut cfg: V5Config) {
-    if cfg.cyber_superman && cfg.cyber_grapple {
-        cfg.cyber_grapple = false;
-    }
+pub(crate) fn configure(cfg: V5Config) {
     let mut rt = state().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     ensure_garage_loaded(&mut rt);
 
@@ -694,9 +627,6 @@ pub(crate) fn configure(mut cfg: V5Config) {
     }
     if any_p3_cfg(&rt.cfg) && !any_p3_cfg(&cfg) {
         rt.had_p3_active = true;
-    }
-    if any_p4_cfg(&rt.cfg) && !any_p4_cfg(&cfg) {
-        rt.had_p4_active = true;
     }
 
     rt.cfg = cfg;
@@ -889,9 +819,9 @@ pub(crate) fn latest_ext_hud() -> V5ExtHud {
 
 fn build_ext_hud(rt: &V5Runtime) -> V5ExtHud {
     V5ExtHud {
-        dual_wield_active: u8::from(rt.p2_status.dual_wield_active != 0),
+        dual_wield_active: 0,
         perfect_aim_active: u8::from(rt.cfg.perfect_aim && rt.p2_status.perfect_aim_hook_installed != 0),
-        dive_active: rt.p3_status.dive_active,
+        dive_active: 0,
         hostage_active: rt.p3_status.hostage_active,
         hostage_is_law: rt.p3_status.hostage_is_law,
         hostage_hp_pct: rt.p3_status.hostage_hp_pct,
@@ -901,23 +831,16 @@ fn build_ext_hud(rt: &V5Runtime) -> V5ExtHud {
         euphoria_active: rt.p3_status.euphoria_active,
         garage_count: rt.garage.occupied_count().min(GARAGE_MAX_SLOTS) as u8,
         pad_t: 0,
-        dive_timescale: rt.p3_status.dive_timescale,
-        dive_iframe_rem_sec: rt.p3_status.dive_iframe_rem_sec,
+        dive_timescale: 1.0,
+        dive_iframe_rem_sec: 0.0,
         hostage_label: rt.p3_status.hostage_label,
-        p4: rt.p4_hud,
+        p4: V5Phase4HudOut::default(),
         ext_reserved: [0; 48],
     }
 }
 
 fn ext_hud_visible(ext: &V5ExtHud) -> bool {
     ext.hostage_active != 0
-        || ext.dive_active != 0
-        || ext.prone_active != 0
-        || ext.dual_wield_active != 0
-        || ext.p4.grapple_enabled != 0
-        || ext.p4.super_enabled != 0
-        || ext.p4.heat_firing != 0
-        || ext.p4.sonic_boom_flash > 0
 }
 
 pub(crate) fn latest_world_status() -> WorldStatusOut {
@@ -1089,30 +1012,6 @@ fn poll_p3_p4_live_keys() {
     } else {
         rt.hostage_key_prev = [false; 4];
     }
-
-    // 抓钩激活且处于牵引/双锚态时按 X 快速释放绳索
-    if rt.cfg.cyber_grapple && rt.p4_hud.grapple_state >= 2 {
-        let down = key_down(0x58); // X
-        if down && !rt.grapple_rel_prev {
-            rt.p4_action_bits |= P4_ACT_GRAPPLE_RELEASE;
-            ACTIVE.store(true, Ordering::Release);
-        }
-        rt.grapple_rel_prev = down;
-    } else {
-        rt.grapple_rel_prev = false;
-    }
-
-    // 超人飞行态按 F 扯出附近载具驾驶员
-    if rt.cfg.cyber_superman && rt.p4_hud.super_state >= 1 {
-        let down = key_down(0x46); // F
-        if down && !rt.super_rip_prev {
-            rt.p4_action_bits |= P4_ACT_SUPER_RIP_DRIVER;
-            ACTIVE.store(true, Ordering::Release);
-        }
-        rt.super_rip_prev = down;
-    } else {
-        rt.super_rip_prev = false;
-    }
 }
 
 fn poll_cctv_keys() {
@@ -1173,11 +1072,8 @@ pub(crate) fn script_tick(base: usize) {
         need_gl,
         need_p2,
         need_p3,
-        need_p4,
         warp_seq,
         p3_actions,
-        p4_actions,
-        heat_firing_now,
         garage_ops,
         restore_records,
     ) = {
@@ -1198,10 +1094,8 @@ pub(crate) fn script_tick(base: usize) {
 
         let p2_on = any_p2_cfg(&rt.cfg);
         let p3_on = any_p3_cfg(&rt.cfg);
-        let p4_on = any_p4_cfg(&rt.cfg);
 
         let p3_acts = std::mem::take(&mut rt.p3_action_bits);
-        let p4_acts = std::mem::take(&mut rt.p4_action_bits);
         let g_ops = std::mem::take(&mut rt.garage_pending);
 
         let mut restore_recs: Vec<V5GarageVehicleRecord> = Vec::new();
@@ -1216,21 +1110,12 @@ pub(crate) fn script_tick(base: usize) {
             }
         }
 
-        let heat_now = rt.cfg.cyber_superman
-            && rt
-                .heat_burst_until
-                .is_some_and(|until| Instant::now() < until);
-        if !heat_now {
-            rt.heat_burst_until = None;
-        }
-
         let need_2 = p2_on
             || rt.had_p2_active
             || !g_ops.is_empty()
             || !restore_recs.is_empty()
             || rt.p2_status.last_cmd_status == 2;
         let need_3 = p3_on || rt.had_p3_active || p3_acts != 0;
-        let need_4 = p4_on || rt.had_p4_active || p4_acts != 0;
 
         (
             rt.cfg,
@@ -1238,11 +1123,8 @@ pub(crate) fn script_tick(base: usize) {
             need_g,
             need_2,
             need_3,
-            need_4,
             w_seq,
             p3_acts,
-            p4_acts,
-            heat_now,
             g_ops,
             restore_recs,
         )
@@ -1324,12 +1206,11 @@ pub(crate) fn script_tick(base: usize) {
     if need_p2 {
         let mut p2_flags = 0u32;
         if cfg.veh_auto_strip { p2_flags |= FLAG_AUTO_STRIP_TRACKER; }
-        if cfg.dual_wield { p2_flags |= FLAG_DUAL_WIELD; }
         if cfg.driveby_any { p2_flags |= FLAG_DRIVEBY_ANY; }
         if cfg.perfect_aim { p2_flags |= FLAG_PERFECT_AIM; }
         let (rc, out) = v5_garage::p2_tick(base, p2_flags);
         p2_out = out;
-        p2_ran = rc >= 0;
+        p2_ran = rc > 0;
     }
 
     // ----- Phase 3 Tactical Movement & Physics -----
@@ -1337,8 +1218,6 @@ pub(crate) fn script_tick(base: usize) {
     let mut p3_ran = false;
     if need_p3 {
         let mut p3_flags = 0u32;
-        if cfg.dive_shoot { p3_flags |= 1 << 0; }
-        if cfg.dive_style_roll { p3_flags |= 1 << 1; }
         if cfg.hostage_shield { p3_flags |= 1 << 2; }
         if cfg.prone_restored { p3_flags |= 1 << 3; }
         if cfg.dir_movement { p3_flags |= 1 << 4; }
@@ -1348,44 +1227,13 @@ pub(crate) fn script_tick(base: usize) {
             mandy_v5_p3_tick(
                 base,
                 p3_flags,
-                cfg.dive_slomo.min(2) as u32,
+                0,
                 cfg.ragdoll_demand.min(4) as u32,
                 p3_actions,
                 &mut p3_out,
             )
         };
-        p3_ran = rc >= 0;
-    }
-
-    // ----- Phase 4 Mag-Grapple & Superman Sandbox -----
-    let mut p4_out = V5Phase4HudOut::default();
-    let mut p4_ran = false;
-    if need_p4 {
-        let mut p4_flags = 0u32;
-        if cfg.cyber_grapple && !cfg.cyber_superman { p4_flags |= 1 << 0; }
-        if cfg.cyber_superman {
-            p4_flags |= 1 << 1;
-            if heat_firing_now { p4_flags |= 1 << 2; }
-            if crate::overlay::focused() && !crate::overlay::is_menu_open() {
-                if key_down(0xA0) || key_down(0x10) { p4_flags |= 1 << 3; } // LShift boost
-                if key_down(0x20) { p4_flags |= 1 << 4; } // Space up
-                if key_down(0xA2) || key_down(0x11) { p4_flags |= 1 << 5; } // LCtrl down
-                if key_down(0x57) { p4_flags |= 1 << 6; } // W fwd
-                if key_down(0x53) { p4_flags |= 1 << 7; } // S back
-                if key_down(0x41) { p4_flags |= 1 << 8; } // A left
-                if key_down(0x44) { p4_flags |= 1 << 9; } // D right
-            }
-        }
-        let rc = unsafe {
-            mandy_v5_p4_tick(
-                base,
-                p4_flags,
-                cfg.cyber_heat_vision.min(3) as u32,
-                p4_actions,
-                &mut p4_out,
-            )
-        };
-        p4_ran = rc >= 0;
+        p3_ran = rc > 0;
     }
 
     let Ok(mut rt) = state().try_lock() else { return };
@@ -1472,15 +1320,6 @@ pub(crate) fn script_tick(base: usize) {
         RAGDOLL_YIELD_ACTIVE.store(false, Ordering::Release);
     }
 
-    if p4_ran {
-        rt.p4_hud = p4_out;
-        if !any_p4_cfg(&rt.cfg) {
-            rt.had_p4_active = false;
-        }
-    } else if !need_p4 {
-        rt.p4_hud = V5Phase4HudOut::default();
-    }
-
     let ext = build_ext_hud(&rt);
     EXT_HUD_ACTIVE.store(ext_hud_visible(&ext), Ordering::Release);
     ACTIVE.store(recompute_active(&rt), Ordering::Release);
@@ -1525,11 +1364,10 @@ mod tests {
         assert_eq!(unsafe { mandy_v5_gps_loot_test() }, 0);
         assert_eq!(unsafe { crate::v5_garage::mandy_v5_p2_test() }, 0);
         assert_eq!(unsafe { mandy_v5_p3_test() }, 0);
-        assert_eq!(unsafe { mandy_v5_p4_test() }, 0);
     }
 
     #[test]
-    fn city_and_phase34_receipt_formatting_covers_all_events() {
+    fn city_and_phase3_receipt_formatting_covers_all_events() {
         let (m1, t1, _) = format_city_receipt(CMD_ATM_PAYOUT, 1, 1850).unwrap();
         assert!(m1.contains("$1850") && t1 == 1);
         let (m2, t2, _) = format_city_receipt(CMD_ATM_PAYOUT, -2, 22).unwrap();
@@ -1544,8 +1382,6 @@ mod tests {
         assert!(m6.contains("退出") && t6 == 1);
         assert!(format_p3_event(1).unwrap().0.contains("人肉盾牌"));
         assert!(format_p3_event(6).unwrap().0.contains("护稳起身"));
-        assert!(format_p4_event(3).unwrap().0.contains("弹弓"));
-        assert!(format_p4_event(4).unwrap().0.contains("MACH"));
     }
 
     #[test]
@@ -1559,22 +1395,21 @@ mod tests {
     }
 
     #[test]
-    fn ext_hud_packs_phase234_state_cleanly() {
+    fn ext_hud_only_shows_hostage_shield_not_prone() {
         let mut rt = V5Runtime::default();
-        rt.p2_status.dual_wield_active = 1;
+        rt.p3_status.prone_active = 1;
+        rt.p3_status.dir_move_active = 1;
+        let prone_only = build_ext_hud(&rt);
+        assert!(!ext_hud_visible(&prone_only));
         rt.cfg.perfect_aim = true;
         rt.p2_status.perfect_aim_hook_installed = 1;
         rt.p3_status.hostage_active = 1;
         rt.p3_status.hostage_hp_pct = 84;
-        rt.p4_hud.super_enabled = 1;
-        rt.p4_hud.super_state = 3;
-        rt.p4_hud.super_mach = 1.42;
         let ext = build_ext_hud(&rt);
-        assert_eq!(ext.dual_wield_active, 1);
+        assert_eq!(ext.dual_wield_active, 0);
         assert_eq!(ext.perfect_aim_active, 1);
         assert_eq!(ext.hostage_active, 1);
         assert_eq!(ext.hostage_hp_pct, 84);
-        assert_eq!(ext.p4.super_state, 3);
         assert!(ext_hud_visible(&ext));
     }
 }

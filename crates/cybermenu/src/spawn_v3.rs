@@ -82,6 +82,7 @@ enum Entry {
     MissionTimer,
     MenuTheme,
     Esp(crate::esp_v1::EspOp),
+    V5(crate::v5_features::V5Op),
 }
 
 struct NamedWeapon {
@@ -1523,6 +1524,12 @@ fn requested(menu: &Menu, entry: Entry) -> Option<bool> {
         Entry::Esp(crate::esp_v1::EspOp::Toggle) => Some(menu.prefs.esp_enabled),
         Entry::Esp(crate::esp_v1::EspOp::CyberdeckToggle) => Some(menu.prefs.esp_cyberdeck),
         Entry::Esp(crate::esp_v1::EspOp::Layer(bit)) => Some(menu.prefs.esp_layers & bit != 0),
+        Entry::V5(crate::v5_features::V5Op::CityHack) => Some(menu.prefs.esp_city_hack),
+        Entry::V5(crate::v5_features::V5Op::ArGps) => Some(menu.prefs.ar_gps_chevrons),
+        Entry::V5(crate::v5_features::V5Op::X3Gps) => Some(menu.prefs.x3gps_smart),
+        Entry::V5(crate::v5_features::V5Op::OpenAllDoors) => Some(menu.prefs.open_all_doors),
+        Entry::V5(crate::v5_features::V5Op::SprintIndoors) => Some(menu.prefs.sprint_indoors),
+        Entry::V5(crate::v5_features::V5Op::OpenCarry) => Some(menu.prefs.open_carry),
         Entry::Scene(op) => scene::setting(menu,op),
         Entry::Existing(Choice::God(_)) => Some(switches.god),
         Entry::Existing(Choice::NeverWanted) => Some(switches.wanted),
@@ -1575,6 +1582,14 @@ fn options(menu: &Menu, entry: Entry) -> Option<(usize, Vec<String>)> {
         Entry::Esp(crate::esp_v1::EspOp::FocusScale) => (menu.prefs.esp_focus_scale.min(6), &crate::esp_v1::FOCUS_SCALE_NAMES),
         Entry::Esp(crate::esp_v1::EspOp::BlackwallFilter) => (menu.prefs.esp_blackwall_filter.min(1), &crate::esp_v1::AIM_FILTER_NAMES),
         Entry::Esp(crate::esp_v1::EspOp::ParryMode) => (menu.prefs.esp_parry_mode.min(3), &crate::esp_v1::PARRY_MODE_NAMES),
+        Entry::V5(crate::v5_features::V5Op::CityFilter) => (
+            menu.prefs.esp_city_filter.min(2),
+            &[("全部设施", "All Facilities"), ("仅监控与警报", "CCTV & Alarms"), ("仅 ATM 与虹吸", "ATM & Siphon")],
+        ),
+        Entry::V5(crate::v5_features::V5Op::SonarLoot) => (
+            menu.prefs.esp_sonar_loot.min(3),
+            &[("全部战利品", "All Loot"), ("仅收集品与珠宝", "Collectibles & Valuables"), ("仅武器与弹药", "Weapons & Ammo"), ("关闭", "Off")],
+        ),
         Entry::Existing(Choice::Language) => {
             (u8::from(menu.prefs.english), &[("简体中文", "简体中文"), ("English", "English")])
         }
@@ -1663,6 +1678,14 @@ fn apply_value(menu: &mut Menu, entry: Entry, value: usize) {
         }
         Entry::Esp(crate::esp_v1::EspOp::ParryMode) if value < crate::esp_v1::PARRY_MODE_NAMES.len() => {
             menu.prefs.esp_parry_mode = value as u8;
+            menu.save();
+        }
+        Entry::V5(crate::v5_features::V5Op::CityFilter) if value < 3 => {
+            menu.prefs.esp_city_filter = value as u8;
+            menu.save();
+        }
+        Entry::V5(crate::v5_features::V5Op::SonarLoot) if value < 4 => {
+            menu.prefs.esp_sonar_loot = value as u8;
             menu.save();
         }
         Entry::Existing(Choice::Language) => {
@@ -2091,6 +2114,66 @@ fn activate(state: &mut State, base: usize, entry: Entry) -> Option<Choice> {
             menu.revise();
             return None;
         }
+        Entry::V5(op) => {
+            use crate::v5_features::V5Op;
+            let menu = &mut state.v3;
+            match op {
+                V5Op::CityHack => {
+                    menu.prefs.esp_city_hack = !menu.prefs.esp_city_hack;
+                    menu.save();
+                    let (zh, en) = if menu.prefs.esp_city_hack { ("开启", "On") } else { ("关闭", "Off") };
+                    menu.notice(format!("城市设施黑客 · {zh}"), format!("City Facility Hacks · {en}"));
+                }
+                V5Op::CityFilter => {
+                    menu.prefs.esp_city_filter = (menu.prefs.esp_city_filter + 1) % 3;
+                    menu.save();
+                    let zh = crate::v5_features::CITY_FILTER_NAMES[usize::from(menu.prefs.esp_city_filter)];
+                    menu.notice(format!("城市设施筛选 · {zh}"), format!("City Filter · {zh}"));
+                }
+                V5Op::SonarLoot => {
+                    menu.prefs.esp_sonar_loot = (menu.prefs.esp_sonar_loot + 1) % 4;
+                    menu.save();
+                    let zh = crate::v5_features::SONAR_LOOT_NAMES[usize::from(menu.prefs.esp_sonar_loot)];
+                    menu.notice(format!("声呐战利品高亮 · {zh}"), format!("Sonar Loot · {zh}"));
+                }
+                V5Op::ArGps => {
+                    menu.prefs.ar_gps_chevrons = !menu.prefs.ar_gps_chevrons;
+                    menu.save();
+                    let (zh, en) = if menu.prefs.ar_gps_chevrons { ("开启", "On") } else { ("关闭", "Off") };
+                    menu.notice(format!("AR 3D 路面导航箭头 · {zh}"), format!("AR 3D Roadway Chevrons · {en}"));
+                }
+                V5Op::X3Gps => {
+                    menu.prefs.x3gps_smart = !menu.prefs.x3gps_smart;
+                    menu.save();
+                    let (zh, en) = if menu.prefs.x3gps_smart { ("开启", "On") } else { ("关闭", "Off") };
+                    menu.notice(format!("x3GPS 智能逆行寻路 · {zh}"), format!("x3GPS Smart Routing · {en}"));
+                }
+                V5Op::OpenAllDoors => {
+                    menu.prefs.open_all_doors = !menu.prefs.open_all_doors;
+                    menu.save();
+                    let (zh, en) = if menu.prefs.open_all_doors { ("开启", "On") } else { ("关闭", "Off") };
+                    menu.notice(format!("全图自动开门与解锁室内 · {zh}"), format!("Open All Doors · {en}"));
+                }
+                V5Op::SprintIndoors => {
+                    menu.prefs.sprint_indoors = !menu.prefs.sprint_indoors;
+                    menu.save();
+                    let (zh, en) = if menu.prefs.sprint_indoors { ("开启", "On") } else { ("关闭", "Off") };
+                    menu.notice(format!("室内无限制奔跑 · {zh}"), format!("Sprint Indoors · {en}"));
+                }
+                V5Op::HotelElevatorSkip => {
+                    crate::v5_features::trigger_hotel_warp();
+                    menu.notice("酒店电梯快传 · 正在切换大堂与套房", "Hotel Elevator Skip · Warping");
+                }
+                V5Op::OpenCarry => {
+                    menu.prefs.open_carry = !menu.prefs.open_carry;
+                    menu.save();
+                    let (zh, en) = if menu.prefs.open_carry { ("开启", "On") } else { ("关闭", "Off") };
+                    menu.notice(format!("和平持枪不报警 · {zh}"), format!("Peaceful Open Carry · {en}"));
+                }
+            }
+            menu.revise();
+            return None;
+        }
         Entry::Existing(choice) => choice,
         Entry::Open(page) => {
             if matches!(page, ExtraPage::NamedWeapons | ExtraPage::VehicleCatalog | ExtraPage::VehicleGroup(_)) {
@@ -2435,6 +2518,19 @@ pub(super) fn finish_tick(state: &mut State, base: usize, focused: bool) {
     f4::wardrobe_preview_tick(state);
     let esp_cfg = build_esp_config(&state.v3);
     crate::esp_v1::configure(esp_cfg, focused);
+    crate::v5_features::configure(crate::v5_features::V5Config {
+        ar_gps_chevrons: focused && state.v3.prefs.ar_gps_chevrons,
+        x3gps_smart: focused && state.v3.prefs.x3gps_smart,
+        sonar_loot_mode: state.v3.prefs.esp_sonar_loot,
+        sonar_loot_active: focused && state.v3.prefs.esp_enabled && crate::esp_v1::is_sonar_loot_active(),
+        city_hack_enabled: focused && state.v3.prefs.esp_enabled && state.v3.prefs.esp_cyberdeck && state.v3.prefs.esp_city_hack,
+        open_all_doors: focused && state.v3.prefs.open_all_doors,
+        sprint_indoors: focused && state.v3.prefs.sprint_indoors,
+        open_carry: focused && state.v3.prefs.open_carry,
+    });
+    if focused {
+        crate::v5_features::poll_host_tick();
+    }
     let protocol_mask = collect_active_protocol_mask(&state.v3);
     crate::esp_v1::sync_protocols(protocol_mask, state.v3.prefs.english);
 }
@@ -2465,6 +2561,10 @@ fn build_esp_config(menu: &Menu) -> crate::esp_v1::EspConfig {
         aimbot_filter: crate::esp_v1::AIM_FILTER_THREATS,
         blackwall_filter: menu.prefs.esp_blackwall_filter,
         parry_mode: menu.prefs.esp_parry_mode,
+        city_hack_enabled: menu.prefs.esp_city_hack,
+        city_filter: menu.prefs.esp_city_filter,
+        sonar_loot_mode: menu.prefs.esp_sonar_loot,
+        ar_gps_enabled: menu.prefs.ar_gps_chevrons,
     }
 }
 
@@ -2537,6 +2637,13 @@ fn collect_active_protocol_mask(menu: &Menu) -> u64 {
     set(BIT_WEATHER_HOLD, menu.prefs.weather_hold);
     set(BIT_NO_RAIN, menu.trainer.extra("no_rain"));
     set(BIT_SLOW_MO, menu.trainer.extra("slow_motion"));
+    // CyberMenu v5.0 Phase 1 (39..45)
+    set(BIT_OPEN_CARRY, menu.prefs.open_carry);
+    set(BIT_OPEN_ALL_DOORS, menu.prefs.open_all_doors);
+    set(BIT_SPRINT_INDOORS, menu.prefs.sprint_indoors);
+    set(BIT_AR_GPS, menu.prefs.ar_gps_chevrons);
+    set(BIT_X3GPS, menu.prefs.x3gps_smart);
+    set(BIT_CITY_HACK, menu.prefs.esp_enabled && menu.prefs.esp_cyberdeck && menu.prefs.esp_city_hack);
     m
 }
 
@@ -3159,7 +3266,7 @@ fn render_entry(state: &State, label: String, entry: Entry) -> (Row, String) {
                         crate::esp_v1::LAYER_SYS_CORE => (
                             "主角个人系统中枢",
                             "Protagonist Neural OS core",
-                            "在左翼下方实时联动展示全部 39 项已激活持久化协议的神经能量槽位，零项激活时自动隐去不占屏。",
+                            "在左翼下方实时联动展示全部 45 项已激活持久化协议的神经能量槽位，零项激活时自动隐去不占屏。",
                             "Displays active persistent protagonist protocols below the Left Wing with smooth animations; auto-hides when 0 protocols are active.",
                         ),
                         crate::esp_v1::LAYER_HUD_NOTIFY => (
@@ -3188,7 +3295,7 @@ fn render_entry(state: &State, label: String, entry: Entry) -> (Row, String) {
                     row(
                         menu.tr("义眼扫描 · 模式", "Optic Scan · Mode").into(),
                         menu.tr(zh, en),
-                        false,
+                        true,
                         menu.prefs.esp_scan_mode != crate::esp_v1::SCAN_MODE_OFF,
                         menu.tr(
                             "统一控制目标信息卡与黑客选项单：被动扫描瞄准目标即展开，主动扫描在按下主动热键或按住右键瞄准时展开。",
@@ -3214,7 +3321,7 @@ fn render_entry(state: &State, label: String, entry: Entry) -> (Row, String) {
                     row(
                         menu.tr("原生专注 · 时间倍率", "Native Focus · Time scale").into(),
                         menu.tr(zh, en),
-                        false,
+                        true,
                         menu.prefs.esp_focus_scale != 0,
                         menu.tr(
                             "调整游戏原生专注模式的时间流速，原生专注键与主动义眼扫描均遵循此倍率，完整保留原版镜头与射击手感。",
@@ -3251,8 +3358,8 @@ fn render_entry(state: &State, label: String, entry: Entry) -> (Row, String) {
                 crate::esp_v1::EspOp::BlackwallCast => row(
                     menu.tr("黑墙技能 · 触电起火处决", "Blackwall · Electrocute & Burn").into(),
                     menu.tr("立即释放", "Execute"),
+                    menu.prefs.esp_enabled && !faulted,
                     false,
-                    menu.prefs.esp_enabled,
                     menu.tr(
                         "向前方 35 米锥域内至多 10 名目标触发原生 3D 高压触电痉挛与碳化起火处决，无爆炸冲击波。",
                         "Executes up to 10 targets in a 35m front cone with native 3D electrocution spasm and burning, with no blast wave.",
@@ -3263,8 +3370,8 @@ fn render_entry(state: &State, label: String, entry: Entry) -> (Row, String) {
                     row(
                         menu.tr("黑墙技能 · 作用对象筛选", "Blackwall · Target Filter").into(),
                         menu.tr(zh, en),
-                        false,
-                        menu.prefs.esp_enabled,
+                        true,
+                        true,
                         menu.tr(
                             "决定黑墙意念处决仅波及威胁目标，或覆盖锥域内全部 NPC。",
                             "Choose whether Blackwall targets Threats Only or All NPCs in the front cone.",
@@ -3276,7 +3383,7 @@ fn render_entry(state: &State, label: String, entry: Entry) -> (Row, String) {
                     row(
                         menu.tr("100% 空手接白刃", "Reflex Auto-Parry").into(),
                         menu.tr(zh, en),
-                        false,
+                        true,
                         menu.prefs.esp_parry_mode != crate::esp_v1::PARRY_OFF,
                         menu.tr(
                             "360° 监测近战来袭并免按空格自动触发闪避，可选衔接自动反击或微慢放窗口。",
@@ -3284,6 +3391,112 @@ fn render_entry(state: &State, label: String, entry: Entry) -> (Row, String) {
                         ),
                     )
                 }
+            };
+        }
+        Entry::V5(op) => {
+            use crate::v5_features::V5Op;
+            let on_off = |on: bool| if on { menu.tr("开启", "On") } else { menu.tr("关闭", "Off") };
+            return match op {
+                V5Op::CityHack => row(
+                    menu.tr("城市设施黑客", "City Facility Hacks").into(),
+                    on_off(menu.prefs.esp_city_hack),
+                    true,
+                    menu.prefs.esp_city_hack,
+                    menu.tr(
+                        "准星对准城市 CCTV 探头、ATM 机或警报面板时接入专属黑客菜单，并支持对市民虹吸电子银行余额。",
+                        "Unlocks quickhacks on city CCTV cameras, ATMs, and alarm keypads plus civilian bank siphoning.",
+                    ),
+                ),
+                V5Op::CityFilter => {
+                    let idx = usize::from(menu.prefs.esp_city_filter.min(2));
+                    let en = ["All Facilities", "CCTV & Alarms", "ATM & Siphon"][idx];
+                    let zh = crate::v5_features::CITY_FILTER_NAMES[idx];
+                    row(
+                        menu.tr("城市设施扫描筛选", "City Facility Filter").into(),
+                        menu.tr(zh, en),
+                        true,
+                        menu.prefs.esp_city_hack,
+                        menu.tr(
+                            "按需筛选义眼扫描自动识别的城市交互设施类别。",
+                            "Filter which urban infrastructure nodes appear in Optic Scan.",
+                        ),
+                    )
+                }
+                V5Op::SonarLoot => {
+                    let idx = usize::from(menu.prefs.esp_sonar_loot.min(3));
+                    let en = ["All Loot", "Collectibles & Valuables", "Weapons & Ammo", "Off"][idx];
+                    let zh = crate::v5_features::SONAR_LOOT_NAMES[idx];
+                    row(
+                        menu.tr("声呐收集品与战利品高亮", "Sonar Loot & Collectibles").into(),
+                        menu.tr(zh, en),
+                        true,
+                        idx < 3,
+                        menu.tr(
+                            "发射战术声呐脉冲后高亮附近可拾取的收集品、珠宝、武器与补给信标并平滑保持 12 秒。",
+                            "Reveals nearby collectibles, valuables, weapons, and pickups as 3D beacons for 12s after Sonar Pulse.",
+                        ),
+                    )
+                }
+                V5Op::ArGps => row(
+                    menu.tr("AR 3D 路面导航箭头", "AR 3D Roadway Chevrons").into(),
+                    on_off(menu.prefs.ar_gps_chevrons),
+                    true,
+                    menu.prefs.ar_gps_chevrons,
+                    menu.tr(
+                        "沿当前地图标点或任务路线在真实路面上叠加 3D 透视发光引导箭头，急弯提前浮现转向提示。",
+                        "Projects 3D perspective glowing road chevrons along active GPS routes with sharp-turn cues.",
+                    ),
+                ),
+                V5Op::X3Gps => row(
+                    menu.tr("x3GPS 智能逆行寻路", "x3GPS Smart Routing").into(),
+                    on_off(menu.prefs.x3gps_smart),
+                    true,
+                    menu.prefs.x3gps_smart,
+                    menu.tr(
+                        "驾车导航自动忽略单行线限制规划最短路径，关闭后即时恢复原版交通规则。",
+                        "Computes shortest driving routes ignoring one-way restrictions and restores stock rules when off.",
+                    ),
+                ),
+                V5Op::OpenAllDoors => row(
+                    menu.tr("全图自动开门与解锁室内", "Open All Doors & Interiors").into(),
+                    on_off(menu.prefs.open_all_doors),
+                    true,
+                    menu.prefs.open_all_doors,
+                    menu.tr(
+                        "自动解除周边锁闭门与封锁室内代理限制以便自由探索，关闭时完整还原原版锁态。",
+                        "Unlocks nearby sealed doors and restricted interiors for exploration, restoring stock locks when off.",
+                    ),
+                ),
+                V5Op::SprintIndoors => row(
+                    menu.tr("室内无限制奔跑", "Sprint Indoors").into(),
+                    on_off(menu.prefs.sprint_indoors),
+                    true,
+                    menu.prefs.sprint_indoors,
+                    menu.tr(
+                        "解除安全屋与室内场景的强制慢走限速，仅对玩家生效且关闭后完整还原。",
+                        "Lifts forced indoor walking caps for the local player and restores stock checks when disabled.",
+                    ),
+                ),
+                V5Op::HotelElevatorSkip => row(
+                    menu.tr("酒店大堂 ↔ 套房快传", "Hotel Lobby ↔ Suite Skip").into(),
+                    menu.tr("立即切换", "Warp"),
+                    true,
+                    false,
+                    menu.tr(
+                        "智能识别当前所在楼层，在酒店大堂电梯口与 701 套房间一步直达，内置落地防穿模保护。",
+                        "Contextually warps between the Hotel Lobby and Suite 701 with automatic floor settle protection.",
+                    ),
+                ),
+                V5Op::OpenCarry => row(
+                    menu.tr("和平持枪不报警", "Peaceful Open Carry").into(),
+                    on_off(menu.prefs.open_carry),
+                    true,
+                    menu.prefs.open_carry,
+                    menu.tr(
+                        "允许在街头和平持枪行走而不引发路人恐慌或一星报警；开火、瞄准或近战攻击时立即恢复常规执法。",
+                        "Lets you carry firearms peacefully without panic or 1-star spikes; reverts immediately upon hostile action.",
+                    ),
+                ),
             };
         }
         Entry::CheckingBalance => {

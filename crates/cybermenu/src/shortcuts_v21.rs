@@ -93,6 +93,15 @@ const FIXED: &[(&str, Entry)] = &[
     ("esp_world_bar", Entry::Esp(crate::esp_v1::EspOp::Layer(crate::esp_v1::LAYER_WORLD_BAR))),
     ("esp_clear_toast", Entry::Esp(crate::esp_v1::EspOp::Layer(crate::esp_v1::LAYER_CLEAR_TOAST))),
     ("esp_opacity", Entry::Esp(crate::esp_v1::EspOp::Opacity)),
+    ("esp_city_hack", Entry::V5(crate::v5_features::V5Op::CityHack)),
+    ("esp_city_filter", Entry::V5(crate::v5_features::V5Op::CityFilter)),
+    ("esp_sonar_loot", Entry::V5(crate::v5_features::V5Op::SonarLoot)),
+    ("ar_gps_chevrons", Entry::V5(crate::v5_features::V5Op::ArGps)),
+    ("x3gps_smart", Entry::V5(crate::v5_features::V5Op::X3Gps)),
+    ("open_all_doors", Entry::V5(crate::v5_features::V5Op::OpenAllDoors)),
+    ("sprint_indoors", Entry::V5(crate::v5_features::V5Op::SprintIndoors)),
+    ("hotel_elevator_skip", Entry::V5(crate::v5_features::V5Op::HotelElevatorSkip)),
+    ("open_carry", Entry::V5(crate::v5_features::V5Op::OpenCarry)),
 ];
 fn fixed(id: &str) -> Option<Entry> {
     hotkeys::IDS

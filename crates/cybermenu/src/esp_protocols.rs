@@ -1,24 +1,26 @@
-//! 主角个人系统（NEURAL OS // 个人系统中枢）39 项持久化协议目录与 Menu 通知世界观转译器。
+//! 主角个人系统（NEURAL OS // 个人系统中枢）45 项持久化协议目录与 Menu 通知世界观转译器。
 //! 将 Menu 持久化功能全面转化为游戏世界观内的个人系统协议与权限觉醒播报，零“修改器/外挂”违和感。
 
-pub(crate) const PROTOCOL_COUNT: usize = 39;
+pub(crate) const PROTOCOL_COUNT: usize = 45;
 
-pub(crate) const BUS_BIO: u8 = 0; // 生物力场 BIO (10 项)
+pub(crate) const BUS_BIO: u8 = 0; // 生物力场 BIO (11 项)
 pub(crate) const BUS_ARM: u8 = 1; // 武装超频 ARM (9 项)
-pub(crate) const BUS_LAW: u8 = 2; // 司法豁免 LAW (5 项)
-pub(crate) const BUS_VEH: u8 = 3; // 座驾矩阵 VEH (9 项)
-pub(crate) const BUS_TIM: u8 = 4; // 时空锚点 TIM (6 项)
+pub(crate) const BUS_LAW: u8 = 2; // 司法豁免 LAW (6 项)
+pub(crate) const BUS_VEH: u8 = 3; // 座驾矩阵 VEH (11 项)
+pub(crate) const BUS_TIM: u8 = 4; // 时空锚点 TIM (8 项)
 
-// 通用系统通知图标 ID（39..47 供单次动作与 v3.5 神经武库播报使用，0..38 与 39 项协议一一对应）
-pub(crate) const ICON_SYS_GENERIC: u8 = 39;
-pub(crate) const ICON_SYS_TELEPORT: u8 = 40;
-pub(crate) const ICON_SYS_HEAL: u8 = 41;
-pub(crate) const ICON_SYS_SONAR: u8 = 42;
-pub(crate) const ICON_SYS_MOLECULAR: u8 = 43;
-pub(crate) const ICON_SYS_BLACKWALL: u8 = 44;
-pub(crate) const ICON_SYS_HACK: u8 = 45;
-pub(crate) const ICON_SYS_AIM: u8 = 46;
-pub(crate) const ICON_SYS_PARRY: u8 = 47;
+// 通用系统通知图标 ID（50..60 供单次动作与 v5 城市黑客/快传播报使用，0..44 与 45 项协议一一对应）
+pub(crate) const ICON_SYS_GENERIC: u8 = 50;
+pub(crate) const ICON_SYS_TELEPORT: u8 = 51;
+pub(crate) const ICON_SYS_HEAL: u8 = 52;
+pub(crate) const ICON_SYS_SONAR: u8 = 53;
+pub(crate) const ICON_SYS_MOLECULAR: u8 = 54;
+pub(crate) const ICON_SYS_BLACKWALL: u8 = 55;
+pub(crate) const ICON_SYS_HACK: u8 = 56;
+pub(crate) const ICON_SYS_AIM: u8 = 57;
+pub(crate) const ICON_SYS_PARRY: u8 = 58;
+pub(crate) const ICON_SYS_WARP: u8 = 59;
+pub(crate) const ICON_SYS_WARN: u8 = 60;
 pub(crate) const ICON_SYS_VCPD_CREST: u8 = 19; // 与 wanted 共享 VCPD 金蓝警徽
 
 // 协议位索引常量（与 `PROTOCOLS` 数组顺序严格 1:1 对齐）
@@ -65,6 +67,13 @@ pub(crate) const BIT_FREEZE_MISSION: usize = 35;
 pub(crate) const BIT_WEATHER_HOLD: usize = 36;
 pub(crate) const BIT_NO_RAIN: usize = 37;
 pub(crate) const BIT_SLOW_MO: usize = 38;
+// CyberMenu v5.0 Phase 1 新增 6 项协议（39..45）
+pub(crate) const BIT_OPEN_CARRY: usize = 39;
+pub(crate) const BIT_OPEN_ALL_DOORS: usize = 40;
+pub(crate) const BIT_SPRINT_INDOORS: usize = 41;
+pub(crate) const BIT_AR_GPS: usize = 42;
+pub(crate) const BIT_X3GPS: usize = 43;
+pub(crate) const BIT_CITY_HACK: usize = 44;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ProtocolSpec {
@@ -489,6 +498,67 @@ pub(crate) const PROTOCOLS: [ProtocolSpec; PROTOCOL_COUNT] = [
         lore_on_en: "TIME DILATION // 0.4× FIELD",
         sub_on_en: "Perceptual frame rate accelerated 2.5× across sector",
     },
+    // ===== CyberMenu v5.0 Phase 1 扩展协议 (39..45) =====
+    ProtocolSpec {
+        bus: BUS_LAW,
+        rgb: [92, 224, 255],
+        name_zh: "合法持枪豁免协议",
+        name_en: "Open Carry Exemption",
+        lore_on_zh: "合法持枪豁免 · 和平态生效",
+        sub_on_zh: "和平持枪不触发恐慌与一星报警 · 开火瞄准即自动恢复常规执法",
+        lore_on_en: "OPEN CARRY // PEACEFUL EXEMPTION",
+        sub_on_en: "Non-hostile carry ignored by civs & police — reverts on hostile action",
+    },
+    ProtocolSpec {
+        bus: BUS_TIM,
+        rgb: [76, 232, 188],
+        name_zh: "全域门禁覆盖协议",
+        name_en: "Universal Door Override",
+        lore_on_zh: "全域门禁覆盖 · 室内通道解封",
+        sub_on_zh: "周边封锁门与未开放室内空间已实时解锁 · 关闭自动还原",
+        lore_on_en: "ACCESS OVERRIDE // ALL DOORS OPEN",
+        sub_on_en: "Nearby locked doors & sealed interiors unlocked cleanly",
+    },
+    ProtocolSpec {
+        bus: BUS_BIO,
+        rgb: [94, 240, 168],
+        name_zh: "室内动能解限协议",
+        name_en: "Indoor Kinetic Uncap",
+        lore_on_zh: "室内动能解限 · 全速奔跑就绪",
+        sub_on_zh: "安全屋与建筑内部步速限制已解除 · 自由冲刺无阻",
+        lore_on_en: "KINETIC UNCAP // INDOOR SPRINT",
+        sub_on_en: "Indoor & safehouse locomotion speed caps lifted",
+    },
+    ProtocolSpec {
+        bus: BUS_VEH,
+        rgb: [66, 227, 255],
+        name_zh: "AR 路面导引投影",
+        name_en: "AR Roadway Nav Projection",
+        lore_on_zh: "AR 路面导航 · 全息箭头已投影",
+        sub_on_zh: "3D 透视发光路标沿 GPS 路径实时铺展 · 急弯提前预警",
+        lore_on_en: "AR NAVIGATION // CHEVRONS ONLINE",
+        sub_on_en: "Perspective glowing road arrows synced with GPS route",
+    },
+    ProtocolSpec {
+        bus: BUS_VEH,
+        rgb: [110, 238, 255],
+        name_zh: "智能全向最短寻路",
+        name_en: "Smart Omni-Route GPS",
+        lore_on_zh: "x3GPS 寻路 · 逆行捷径已启用",
+        sub_on_zh: "导航引擎自动规划无视单行线的最短驾驶路线",
+        lore_on_en: "x3GPS // OMNI-DIRECTIONAL ROUTE",
+        sub_on_en: "Navigation solver plotting shortest paths ignoring one-way rules",
+    },
+    ProtocolSpec {
+        bus: BUS_TIM,
+        rgb: [204, 118, 255],
+        name_zh: "城市设施网联入侵",
+        name_en: "City Grid Intrusion",
+        lore_on_zh: "城市网联入侵 · 设施节点已接入",
+        sub_on_zh: "义眼自动识别 CCTV 探头、ATM 终端、警报面板与路人电子钱包",
+        lore_on_en: "CITY GRID // PATCHBAY LINKED",
+        sub_on_en: "Optic scan linked to CCTV, ATMs, alarms & civilian e-wallets",
+    },
 ];
 
 /// 单条协议觉醒 / 解除播报内容。
@@ -583,6 +653,12 @@ pub(crate) fn is_redundant_protocol_toggle_notice(zh: &str, en: &str) -> bool {
         "自动扶正 · ",
         "同步电脑时钟 · ",
         "锁定当前天气 · ",
+        "和平持枪不报警 · ",
+        "全图自动开门与解锁室内 · ",
+        "室内无限制奔跑 · ",
+        "AR 3D 路面导航箭头 · ",
+        "x3GPS 智能逆行寻路 · ",
+        "城市设施黑客 · ",
     ];
     if PREFIXES_ZH.iter().any(|p| zh.starts_with(p))
         && (zh.ends_with("开启") || zh.ends_with("关闭") || en.ends_with("On") || en.ends_with("Off"))

@@ -15,7 +15,8 @@ Originally forked from MandyMenu in the VIctory project, CyberMenu has been rewr
   - **Tactical Visor HUD (`NEURAL OS`, default)**: 14px chamfered frame, optical corner brackets, 28px tactical grid, 5-bus status bar, live-synced with Tactical Visor sub-themes (`Native / Kinetic Cyan / Kiroshi Neon / Stealth Beacon`). Opens with optical bracket convergence + holographic scanline reveal; closes into a center horizontal beam.
   - **Vice Native**: 2px matte pure-black cards, 2.5px Vice sunset gradient beam, inverted white active selection, and console keycaps. Opens/closes with a shutter reveal and center-expanding sunset beam.
   - **Obsidian Glass**: 12px rounded dark translucent glass with ice-cyan accents and smooth scale/float transitions.
-- **Tactical Visor HUD (ESP v3.7)**: Pure Win32 240Hz Per-Monitor V2 overlay with 3D model-precision raycast scanning (no unintended wall bleed), Active & Passive Kiroshi optic scanning with native focus integration, Cyberdeck Quickhacks, 3D Blackwall Protocol, pre-combat Law/Gang/Security faction identification, localized vehicle dossier, adaptive dual-wing police/status HUD, driving cockpit telemetry, and NEURAL OS protocol status hub.
+- **Tactical Visor HUD (ESP v3.7 + v5.0 Phase 1)**: Pure Win32 240Hz Per-Monitor V2 overlay with 3D model-precision raycast scanning (no unintended wall bleed), Active & Passive Kiroshi optic scanning with native focus integration, Cyberdeck Quickhacks + **Urban Infrastructure Hacking** (50-hash CCTV live viewfinder hijack & 35m ECM jam, ATM remote payout & overload, Alarm 35m disarm/unlock & decoy, Civilian bank siphon), **Sonar Pulse 3D Loot & Collectibles Beacons** (12s smooth fadeout), 3D Blackwall Protocol, pre-combat Law/Gang/Security faction identification, localized vehicle dossier, adaptive dual-wing police/status HUD, driving cockpit telemetry, and 45-protocol NEURAL OS status hub.
+- **AR 3D Roadway GPS & Free-Roam Exploration**: Standalone 240Hz Direct2D perspective **AR 3D Roadway Chevrons** with sharp-turn cues (`≥55°`) and reversible **x3GPS Smart Routing** (shortest path ignoring one-way restrictions, works even with Tactical Visor off), plus **Open All Doors & Interiors**, **Sprint Indoors**, **Hotel Lobby ↔ Suite 701 Skip** with floor settle guard, and **Peaceful Open Carry** with instant hostile-action reversion and clean vanilla restoration when disabled.
 - **Complete Character, Wardrobe, Body, Catalog & World Suite**: Searchable vehicle (327 models) & firearm catalogs, docked Wardrobe with left/right 360° orbit drag & 8-button Camera Preset Dock, independent docked 36-channel Body Sliders, Protagonist Swap integration, Police Support dispatch, NPC cloning/possession/favorites, waypoint teleport, auto-drive, and per-action hotkey recording.
 
 ### Theme & Editor Previews
@@ -27,6 +28,9 @@ Originally forked from MandyMenu in the VIctory project, CyberMenu has been rewr
 | Style A · Obsidian Glass | [Open](docs/screenshots/cybermenu-theme-A-obsidian.png) |
 | Docked Wardrobe Editor (Vice Native) | [Open](docs/screenshots/cybermenu-wardrobe.png) |
 | Docked Body Sliders (NEURAL OS) | [Open](docs/screenshots/cybermenu-body-sliders.png) |
+| v5.0 · AR 3D Roadway Chevrons & Sonar Loot (32:9) | [Open](docs/screenshots/cybermenu-v5-ar-gps-loot.png) |
+| v5.0 · Urban Grid ATM Quickhack & ECM Jammer | [Open](docs/screenshots/cybermenu-v5-city-atm-hack.png) |
+| v5.0 · Live CCTV Hijack Viewfinder | [Open](docs/screenshots/cybermenu-v5-cctv-feed.png) |
 
 ## Build & Install
 

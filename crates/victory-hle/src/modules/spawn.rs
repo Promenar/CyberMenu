@@ -2801,7 +2801,8 @@ extern "system" fn in_script(call: *mut NativeCall) {
         #[cfg(mandy_v3)]
         if (v3::gameplay::SCRIPT_PENDING.load(Ordering::Relaxed) || v3::catalog::pending()
             || v3::npc::PENDING.load(Ordering::Relaxed) || v3::police::pending()
-            || v3::task_actions::pending() || crate::esp_v1::pending())
+            || v3::task_actions::pending() || crate::esp_v1::pending()
+            || crate::v5_features::pending())
             && (*call).count >= 0
         {
             v34_script_work();
@@ -2833,6 +2834,7 @@ fn v34_script_work() {
         if v3::police::pending() { v3::police::script_tick(base); }
         if v3::task_actions::pending() { v3::task_actions::script_tick(base); }
         if crate::esp_v1::pending() { crate::esp_v1::script_tick(base); }
+        if crate::v5_features::pending() { crate::v5_features::script_tick(base); }
     }
 }
 

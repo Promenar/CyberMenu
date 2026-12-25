@@ -4,6 +4,7 @@
 #pragma once
 
 #include "esp_faction_hashes.hpp"
+#include "v5_city_hashes.hpp"
 
 namespace esp_v1 {
 
@@ -74,6 +75,9 @@ enum TargetKind : std::uint8_t {
     kind_vehicle = 4,
     kind_corpse = 5,
     kind_gang = 6,
+    kind_cctv = 7,
+    kind_atm = 8,
+    kind_alarm = 9,
 };
 
 enum TargetFlags : std::uint8_t {
@@ -113,6 +117,9 @@ enum ScanFlags : std::uint32_t {
     scan_sonar_reveal = 1u << 8,
     scan_bones = 1u << 9,
     scan_melee_parry = 1u << 10,
+    scan_city_hack = 1u << 11,
+    scan_city_filter_cam = 1u << 12,
+    scan_city_filter_atm = 1u << 13,
 };
 
 enum BoneFlags : std::uint8_t {
@@ -299,6 +306,23 @@ RawCandidate ray_scratch[max_active_ray_candidates]{};
 Target active_proj_scratch[max_active_near_peds]{};
 Target civ_defer_scratch[max_targets]{};
 Target corpse_defer_scratch[quota_corpses]{};
+
+struct CityFacilityCacheEntry {
+    std::uintptr_t entity;
+    std::uint32_t handle;
+    std::uint64_t model_hash;
+    Position pos;
+    std::uint8_t kind;
+    std::uint8_t sub;
+    std::uint8_t valid;
+};
+
+constexpr std::uint32_t max_city_cache = 24;
+constexpr std::uint32_t quota_city_targets = 8;
+CityFacilityCacheEntry city_cache[max_city_cache]{};
+std::uint32_t city_cache_count = 0;
+ULONGLONG last_city_scan_ms = 0;
+std::uint8_t last_city_filter = 255;
 
 inline bool plausible_user_ptr(const void* p) noexcept {
     const auto addr = reinterpret_cast<std::uintptr_t>(p);
@@ -754,6 +778,17 @@ RayProbeHit run_los_probe(
                 res.entity = ent;
                 res.handle = h;
                 res.entity_kind = kind;
+            } else if (kind == 4u && valid_entity(base, h, 4u) == ent) {
+                std::uintptr_t mptr = 0;
+                std::uint64_t mhash = 0;
+                std::uint8_t fk = 0, fs = 0;
+                if (read_game_value(ent + 0x20, mptr) && mptr &&
+                    read_game_value(mptr + 0x60, mhash) && mhash &&
+                    v5_city::lookup(mhash, fk, fs)) {
+                    res.entity = ent;
+                    res.handle = h;
+                    res.entity_kind = 4u;
+                }
             }
         }
     }
@@ -1301,6 +1336,148 @@ bool build_vehicle_target(
     return true;
 }
 
+bool build_city_target(
+    std::uintptr_t base,
+    std::uintptr_t entity,
+    std::uint32_t handle,
+    std::uint64_t model_hash,
+    std::uint8_t fkind,
+    std::uint8_t fsub,
+    Position pos,
+    const Position& here,
+    Target& t) noexcept {
+    if (valid_entity(base, handle, 4u) != entity) return false;
+    Position live_pos = pos;
+    if (police_v24::read_position(entity, live_pos)) {
+        pos = live_pos;
+    }
+    const float rx = pos.x - here.x;
+    const float ry = pos.y - here.y;
+    const float rz = pos.z - here.z;
+    const float d2 = rx * rx + ry * ry + rz * rz;
+    if (d2 < 0.04f || d2 > 140.0f * 140.0f) return false;
+
+    float sx = 0.0f, sy = 0.0f;
+    if (!project_point(base, pos, sx, sy, false)) return false;
+    float ignore = 0.0f;
+    float top_y = sy, bot_y = sy;
+    const float top_off = (fkind == kind_atm) ? 0.95f : 0.28f;
+    const float bot_off = (fkind == kind_atm) ? 0.65f : 0.28f;
+    const bool has_top = project_point(base, {pos.x, pos.y, pos.z + top_off}, ignore, top_y, true);
+    const bool has_bot = project_point(base, {pos.x, pos.y, pos.z - bot_off}, ignore, bot_y, true);
+    if (!has_top && has_bot) top_y = std::fmax(-0.08f, 2.0f * sy - bot_y);
+    if (!has_bot && has_top) bot_y = std::fmin(1.08f, 2.0f * sy - top_y);
+    if (bot_y - top_y < 0.024f) {
+        top_y = sy - 0.014f;
+        bot_y = sy + 0.014f;
+    }
+
+    t = {};
+    t.model_hash = model_hash;
+    t.handle = handle;
+    t.kind = fkind;
+    t.flags = flag_on_screen;
+    t.hp_pct = 100;
+    t.alert_pct = (fkind == kind_cctv) ? 35 : (fkind == kind_alarm ? 45 : 0);
+    t.extra_flags = extra_active_only;
+    t.rel_to_player = 255;
+    t.seat_count = fsub;
+    t.rel_x = rx;
+    t.rel_y = ry;
+    t.rel_z = rz;
+    t.dist = std::sqrt(d2);
+    t.screen_x = sx;
+    t.screen_y = sy;
+    t.screen_top = top_y;
+    t.screen_bottom = bot_y;
+    const unsigned tag_id = static_cast<unsigned>(handle & 0xFFFFu);
+    if (fkind == kind_cctv) {
+        std::snprintf(t.label_primary, sizeof(t.label_primary), "CAM-%04X", tag_id);
+        const char* sub_name = (fsub == 0u) ? "DOME CCTV" : (fsub == 1u ? "POLE CCTV" : "WALL CCTV");
+        safe_copy_cstr(t.label_secondary, sub_name);
+    } else if (fkind == kind_atm) {
+        std::snprintf(t.label_primary, sizeof(t.label_primary), "ATM-%04X", tag_id);
+        const char* sub_name = (fsub == 0u) ? "FLEECA" : (fsub == 1u ? "BANK ATM" : (fsub == 2u ? "WALL ATM" : "KIOSK"));
+        safe_copy_cstr(t.label_secondary, sub_name);
+    } else {
+        std::snprintf(t.label_primary, sizeof(t.label_primary), "ALM-%04X", tag_id);
+        safe_copy_cstr(t.label_secondary, "KEYPAD");
+    }
+    return true;
+}
+
+inline void refresh_city_facility_cache(std::uintptr_t base, Position here, std::uint8_t filter_mode) noexcept {
+    city_cache_count = 0;
+    EntityPoolHeader header{};
+    if (!read_pool_header(base, 4u, header)) return;
+
+    struct RawCity {
+        std::uintptr_t entity;
+        std::uint32_t handle;
+        std::uint64_t model_hash;
+        Position pos;
+        float dist_sq;
+        std::uint8_t kind;
+        std::uint8_t sub;
+    };
+    RawCity best[max_city_cache]{};
+    std::uint32_t best_n = 0;
+    constexpr float kMaxCityDistSq = 65.0f * 65.0f;
+    constexpr std::uint32_t batch = 64;
+    std::uint32_t marks[batch]{};
+
+    for (std::uint32_t begin = 0; begin < header.count; begin += batch) {
+        const auto take = (header.count - begin) < batch ? (header.count - begin) : batch;
+        SIZE_T got = 0;
+        if (!ReadProcessMemory(GetCurrentProcess(),
+                reinterpret_cast<const void*>(header.marks + std::uintptr_t(begin) * sizeof(marks[0])),
+                marks, take * sizeof(marks[0]), &got) || got != take * sizeof(marks[0])) {
+            break;
+        }
+        for (std::uint32_t j = 0; j < take; ++j) {
+            if ((marks[j] & header.occupied_mask) != header.occupied_mask) continue;
+            const auto i = begin + j;
+            const auto ent = header.entries + std::uintptr_t(i) * header.stride;
+            std::uint32_t handle = 0;
+            Position at{};
+            if (!read_game_value(ent + 0x9C, handle) || ((handle >> 17) & 0x1Fu) != 4u ||
+                (handle & 0x1FFFFu) != i || !police_v24::read_position(ent, at)) {
+                continue;
+            }
+            const float dx = at.x - here.x, dy = at.y - here.y, dz = at.z - here.z;
+            const float d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 < 0.04f || d2 > kMaxCityDistSq) continue;
+            std::uintptr_t mptr = 0;
+            std::uint64_t mhash = 0;
+            if (!read_game_value(ent + 0x20, mptr) || !mptr ||
+                !read_game_value(mptr + 0x60, mhash) || !mhash) {
+                continue;
+            }
+            std::uint8_t fk = 0, fs = 0;
+            if (!v5_city::lookup(mhash, fk, fs) || !v5_city::passes_filter(fk, filter_mode)) continue;
+
+            const RawCity cand{ent, handle, mhash, at, d2, fk, fs};
+            if (best_n < max_city_cache) {
+                best[best_n++] = cand;
+            } else {
+                std::uint32_t far_i = 0;
+                for (std::uint32_t k = 1; k < max_city_cache; ++k) {
+                    if (best[k].dist_sq > best[far_i].dist_sq) far_i = k;
+                }
+                if (d2 < best[far_i].dist_sq) best[far_i] = cand;
+            }
+        }
+    }
+    std::sort(best, best + best_n, [](const RawCity& a, const RawCity& b) {
+        return a.dist_sq < b.dist_sq;
+    });
+    city_cache_count = best_n;
+    for (std::uint32_t i = 0; i < best_n; ++i) {
+        city_cache[i] = {best[i].entity, best[i].handle, best[i].model_hash, best[i].pos,
+                         best[i].kind, best[i].sub, 1u};
+    }
+}
+
 inline bool target_already_written(const Snapshot& out, std::uint32_t written, std::uint32_t handle) noexcept {
     for (std::uint32_t i = 0; i < written; ++i) {
         if (out.targets[i].handle == handle) return true;
@@ -1460,6 +1637,10 @@ int scan_locked(std::uintptr_t base, float max_range, std::uint32_t flags, Snaps
     const bool want_veh_scan = want_target_scan && ((flags & scan_veh_scan) != 0);
     const bool want_bones = (flags & scan_bones) != 0;
     const bool want_melee_parry = (flags & scan_melee_parry) != 0;
+    const bool want_city_hack = want_target_scan && ((flags & scan_city_hack) != 0);
+    const std::uint8_t city_filter =
+        (flags & scan_city_filter_atm) != 0 ? 2u :
+        ((flags & scan_city_filter_cam) != 0 ? 1u : 0u);
     std::uint32_t bone_budget = want_bones ? 12u : 0u;
 
     // ===== 3D 物理模型精准射线检测（先全碰撞可见射线，再按需 ESP 穿透射线）=====
@@ -1482,7 +1663,22 @@ int scan_locked(std::uintptr_t base, float max_range, std::uint32_t flags, Snaps
             vis_hit = run_los_probe(base, resume_from, ray_end, 31u, player_veh_ref);
         }
         if (vis_hit.hit) {
-            if (vis_hit.entity != 0 && vis_hit.entity != me.player && vis_hit.entity != player_veh) {
+            bool vis_city_ok = true;
+            if (vis_hit.entity_kind == 4u) {
+                vis_city_ok = false;
+                if (want_city_hack && vis_hit.entity != 0) {
+                    std::uintptr_t mptr = 0;
+                    std::uint64_t mhash = 0;
+                    std::uint8_t fk = 0, fs = 0;
+                    if (read_game_value(vis_hit.entity + 0x20, mptr) && mptr &&
+                        read_game_value(mptr + 0x60, mhash) && mhash &&
+                        v5_city::lookup(mhash, fk, fs) &&
+                        v5_city::passes_filter(fk, city_filter)) {
+                        vis_city_ok = true;
+                    }
+                }
+            }
+            if (vis_hit.entity != 0 && vis_hit.entity != me.player && vis_hit.entity != player_veh && vis_city_ok) {
                 out.ray_visible_handle = vis_hit.handle;
                 out.ray_blocked = 0;
             } else {
@@ -1629,23 +1825,42 @@ int scan_locked(std::uintptr_t base, float max_range, std::uint32_t flags, Snaps
     // 2.5 射线直接命中的可见 3D 模型实体（及已启 ESP 范围的穿透射线命中实体）强制优先保底写入
     if (want_target_scan && vis_hit.hit && vis_hit.entity != 0 && out.ray_visible_handle != 0 &&
         !target_already_written(out, written, out.ray_visible_handle) && written < max_targets) {
-        const bool is_veh = (vis_hit.entity_kind == vehicle_kind);
-        if (!is_veh || want_veh_scan) {
-            RawCandidate rc{};
-            if (make_candidate_from_entity(vis_hit.entity, vis_hit.handle, is_veh, here, rc)) {
-                Target t{};
-                bool ok = false;
-                if (is_veh) {
-                    ok = build_vehicle_target(base, rc, here, player_ref_val, true, now_ms, t);
-                } else {
-                    bool is_corpse = false;
-                    ok = build_ped_target(
-                        base, rc, here, player_ref_val, me.player, player_veh,
-                        wanted, cached_jurisdiction_hash, false, want_corpses, false,
-                        true, want_bones, want_melee_parry, bone_budget, now_ms, t, is_corpse);
+        if (vis_hit.entity_kind == 4u) {
+            if (want_city_hack) {
+                std::uintptr_t mptr = 0;
+                std::uint64_t mhash = 0;
+                std::uint8_t fk = 0, fs = 0;
+                Position at{};
+                if (read_game_value(vis_hit.entity + 0x20, mptr) && mptr &&
+                    read_game_value(mptr + 0x60, mhash) && mhash &&
+                    v5_city::lookup(mhash, fk, fs) &&
+                    v5_city::passes_filter(fk, city_filter) &&
+                    police_v24::read_position(vis_hit.entity, at)) {
+                    Target t{};
+                    if (build_city_target(base, vis_hit.entity, vis_hit.handle, mhash, fk, fs, at, here, t)) {
+                        out.targets[written++] = t;
+                    }
                 }
-                if (ok) {
-                    out.targets[written++] = t;
+            }
+        } else {
+            const bool is_veh = (vis_hit.entity_kind == vehicle_kind);
+            if (!is_veh || want_veh_scan) {
+                RawCandidate rc{};
+                if (make_candidate_from_entity(vis_hit.entity, vis_hit.handle, is_veh, here, rc)) {
+                    Target t{};
+                    bool ok = false;
+                    if (is_veh) {
+                        ok = build_vehicle_target(base, rc, here, player_ref_val, true, now_ms, t);
+                    } else {
+                        bool is_corpse = false;
+                        ok = build_ped_target(
+                            base, rc, here, player_ref_val, me.player, player_veh,
+                            wanted, cached_jurisdiction_hash, false, want_corpses, false,
+                            true, want_bones, want_melee_parry, bone_budget, now_ms, t, is_corpse);
+                    }
+                    if (ok) {
+                        out.targets[written++] = t;
+                    }
                 }
             }
         }
@@ -1725,6 +1940,33 @@ int scan_locked(std::uintptr_t base, float max_range, std::uint32_t flags, Snaps
             return screen_center_dist_sq(a) < screen_center_dist_sq(b);
         });
         const std::uint32_t take = std::min(proj_n, quota_active_near_vehs);
+        for (std::uint32_t i = 0; i < take && written < max_targets; ++i) {
+            out.targets[written++] = active_proj_scratch[i];
+        }
+    }
+
+    // 3C. 赛博接入仓 · 城市设施扫描（CCTV / ATM / 警报面板，65m 内 200ms 缓存刷新）
+    if (want_city_hack) {
+        if (last_city_scan_ms == 0 || last_city_filter != city_filter || (now_ms - last_city_scan_ms) >= 200) {
+            last_city_scan_ms = now_ms;
+            last_city_filter = city_filter;
+            refresh_city_facility_cache(base, here, city_filter);
+        }
+        std::uint32_t proj_n = 0;
+        for (std::uint32_t i = 0; i < city_cache_count && proj_n < max_active_near_peds; ++i) {
+            const auto& c = city_cache[i];
+            if (!c.valid || target_already_written(out, written, c.handle)) continue;
+            Target t{};
+            if (build_city_target(base, c.entity, c.handle, c.model_hash, c.kind, c.sub, c.pos, here, t)) {
+                active_proj_scratch[proj_n++] = t;
+            }
+        }
+        if (proj_n > 1) {
+            std::sort(active_proj_scratch, active_proj_scratch + proj_n, [](const Target& a, const Target& b) {
+                return screen_center_dist_sq(a) < screen_center_dist_sq(b);
+            });
+        }
+        const std::uint32_t take = std::min(proj_n, quota_city_targets);
         for (std::uint32_t i = 0; i < take && written < max_targets; ++i) {
             out.targets[written++] = active_proj_scratch[i];
         }

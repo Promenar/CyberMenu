@@ -40,6 +40,9 @@ fn main() {
     println!("cargo:rerun-if-changed=src/gameplay_wardrobe_v22.hpp");
     println!("cargo:rerun-if-changed=src/npc_projection.hpp");
     println!("cargo:rerun-if-changed=src/esp_scan.hpp");
+    println!("cargo:rerun-if-changed=src/v5_city_hashes.hpp");
+    println!("cargo:rerun-if-changed=src/v5_phase1_world.hpp");
+    println!("cargo:rerun-if-changed=src/v5_phase1_gps_loot.hpp");
     println!("cargo:rerun-if-changed=src/esp_hud_d2d.cpp");
     println!("cargo:rerun-if-changed=src/menu_d2d.cpp");
     println!("cargo:rerun-if-changed=src/gameplay_npc_fault_guard.hpp");

@@ -229,6 +229,36 @@ mod tests {
         assert_eq!(reopened.esp_opacity, 1);
         assert_eq!(reopened.esp_layers, custom.esp_layers);
     }
+
+    #[test]
+    fn v5_phase1_preferences_round_trip_and_respect_remember_flag() {
+        let p = Preferences {
+            remember: true,
+            esp_city_hack: false,
+            esp_city_filter: 2,
+            esp_sonar_loot: 1,
+            ar_gps_chevrons: true,
+            x3gps_smart: true,
+            open_all_doors: true,
+            sprint_indoors: true,
+            open_carry: true,
+            ..Preferences::default()
+        };
+        let rt = Preferences::decode(&p.encode());
+        assert_eq!(rt, p);
+
+        let session = Preferences { remember: false, ..p };
+        let rt_sess = Preferences::decode(&session.encode());
+        // 视觉与扫描偏好不受 remember 重置，玩法型开关在 remember=false 时复位为关闭
+        assert!(!rt_sess.esp_city_hack);
+        assert_eq!(rt_sess.esp_city_filter, 2);
+        assert_eq!(rt_sess.esp_sonar_loot, 1);
+        assert!(!rt_sess.ar_gps_chevrons);
+        assert!(!rt_sess.x3gps_smart);
+        assert!(!rt_sess.open_all_doors);
+        assert!(!rt_sess.sprint_indoors);
+        assert!(!rt_sess.open_carry);
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -355,6 +385,15 @@ pub(super) struct Preferences {
     pub esp_aimbot_filter: u8,
     pub esp_blackwall_filter: u8,
     pub esp_parry_mode: u8,
+    // CyberMenu v5.0 Phase 1 配置
+    pub esp_city_hack: bool,
+    pub esp_city_filter: u8,
+    pub esp_sonar_loot: u8,
+    pub ar_gps_chevrons: bool,
+    pub x3gps_smart: bool,
+    pub open_all_doors: bool,
+    pub sprint_indoors: bool,
+    pub open_carry: bool,
 }
 
 impl Default for Preferences {
@@ -411,6 +450,14 @@ impl Default for Preferences {
             esp_aimbot_filter: crate::esp_v1::AIM_FILTER_THREATS,
             esp_blackwall_filter: crate::esp_v1::AIM_FILTER_THREATS,
             esp_parry_mode: crate::esp_v1::PARRY_OFF,
+            esp_city_hack: true,
+            esp_city_filter: 0,
+            esp_sonar_loot: 0,
+            ar_gps_chevrons: false,
+            x3gps_smart: false,
+            open_all_doors: false,
+            sprint_indoors: false,
+            open_carry: false,
         }
     }
 }
@@ -616,6 +663,18 @@ impl Preferences {
                     }
                     continue;
                 }
+                "esp_city_filter" => {
+                    if let Ok(parsed) = setting.trim().parse::<u8>() && parsed <= 2 {
+                        value.esp_city_filter = parsed;
+                    }
+                    continue;
+                }
+                "esp_sonar_loot" => {
+                    if let Ok(parsed) = setting.trim().parse::<u8>() && parsed <= 3 {
+                        value.esp_sonar_loot = parsed;
+                    }
+                    continue;
+                }
                 "esp_snap" | "esp_backend" | "esp_layers" | "esp_layers_v3" | "esp_civilians" | "esp_veh_dwell" => {
                     continue;
                 }
@@ -653,6 +712,12 @@ impl Preferences {
                 "esp_enabled" => value.esp_enabled = enabled,
                 "esp_scanner_hold" => value.esp_scanner_hold = enabled,
                 "esp_cyberdeck" => value.esp_cyberdeck = enabled,
+                "esp_city_hack" => value.esp_city_hack = enabled,
+                "ar_gps_chevrons" => value.ar_gps_chevrons = enabled,
+                "x3gps_smart" => value.x3gps_smart = enabled,
+                "open_all_doors" => value.open_all_doors = enabled,
+                "sprint_indoors" => value.sprint_indoors = enabled,
+                "open_carry" => value.open_carry = enabled,
                 "esp_ram_infinite" => {}
                 _ => {}
             }
@@ -713,6 +778,9 @@ impl Preferences {
                 esp_aimbot_fov: value.esp_aimbot_fov,
                 esp_aimbot_filter: value.esp_aimbot_filter,
                 esp_blackwall_filter: value.esp_blackwall_filter,
+                esp_city_hack: value.esp_city_hack,
+                esp_city_filter: value.esp_city_filter,
+                esp_sonar_loot: value.esp_sonar_loot,
                 ..Default::default()
             };
         }
@@ -723,7 +791,7 @@ impl Preferences {
     pub fn encode(self) -> String {
         let toggles = if self.remember { self.switches } else { Switches::default() };
         format!(
-            "english={}\nremember={}\nmenu_theme={}\ncatalog_grid={}\ncrew_auto_summon={}\npolice_response={}\nwanted={}\ngod={}\nmandy={}\nweather={}\nammo={}\nunlimited_stamina={}\nunlimited_focus={}\nfreeze_mission_timer={}\nvehicle_god={}\nunlimited_nitrous={}\nvehicle_complete={}\nno_ragdoll={}\ninfinite_reserve={}\nnoclip={}\nvehicle_power={}\ntraffic={}\npedestrians={}\nmandy_look={:016X}\nlock_doors={}\nlock_hat={}\nlock_glasses={}\nweather_hold={}\nweather_type={}\nbody_lock={}\nbody_jason={}\nbody_lucia={}\nesp_enabled={}\nesp_style={}\nesp_reticle_mode={}\nesp_reticle={}\nesp_anchor={}\nesp_npc_mode={}\nesp_veh_mode={}\nesp_snap_v34={}\nesp_veh_scan={}\nesp_sys_style={}\nesp_range={}\nesp_opacity={}\nesp_layers_v34={:05X}\nesp_scan_mode_v36={}\nesp_focus_scale={}\nesp_scanner_hold={}\nesp_cyberdeck={}\nesp_aimbot_mode={}\nesp_aimbot_smooth={}\nesp_aimbot_fov={}\nesp_aimbot_filter={}\nesp_blackwall_filter={}\nesp_parry_mode={}\n",
+            "english={}\nremember={}\nmenu_theme={}\ncatalog_grid={}\ncrew_auto_summon={}\npolice_response={}\nwanted={}\ngod={}\nmandy={}\nweather={}\nammo={}\nunlimited_stamina={}\nunlimited_focus={}\nfreeze_mission_timer={}\nvehicle_god={}\nunlimited_nitrous={}\nvehicle_complete={}\nno_ragdoll={}\ninfinite_reserve={}\nnoclip={}\nvehicle_power={}\ntraffic={}\npedestrians={}\nmandy_look={:016X}\nlock_doors={}\nlock_hat={}\nlock_glasses={}\nweather_hold={}\nweather_type={}\nbody_lock={}\nbody_jason={}\nbody_lucia={}\nesp_enabled={}\nesp_style={}\nesp_reticle_mode={}\nesp_reticle={}\nesp_anchor={}\nesp_npc_mode={}\nesp_veh_mode={}\nesp_snap_v34={}\nesp_veh_scan={}\nesp_sys_style={}\nesp_range={}\nesp_opacity={}\nesp_layers_v34={:05X}\nesp_scan_mode_v36={}\nesp_focus_scale={}\nesp_scanner_hold={}\nesp_cyberdeck={}\nesp_aimbot_mode={}\nesp_aimbot_smooth={}\nesp_aimbot_fov={}\nesp_aimbot_filter={}\nesp_blackwall_filter={}\nesp_parry_mode={}\nesp_city_hack={}\nesp_city_filter={}\nesp_sonar_loot={}\nar_gps_chevrons={}\nx3gps_smart={}\nopen_all_doors={}\nsprint_indoors={}\nopen_carry={}\n",
             u8::from(self.english),
             u8::from(self.remember),
             self.menu_theme.min(2),
@@ -779,6 +847,14 @@ impl Preferences {
             crate::esp_v1::AIM_FILTER_THREATS,
             self.esp_blackwall_filter.min(1),
             if self.remember { self.esp_parry_mode.min(3) } else { 0 },
+            u8::from(self.esp_city_hack),
+            self.esp_city_filter.min(2),
+            self.esp_sonar_loot.min(3),
+            u8::from(self.remember && self.ar_gps_chevrons),
+            u8::from(self.remember && self.x3gps_smart),
+            u8::from(self.remember && self.open_all_doors),
+            u8::from(self.remember && self.sprint_indoors),
+            u8::from(self.remember && self.open_carry),
         )
     }
 }

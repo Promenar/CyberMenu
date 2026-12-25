@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <initializer_list>
 #include <intrin.h>
@@ -2983,6 +2984,8 @@ extern "C" int mandy_v34_tick(std::uintptr_t base, const std::uint8_t* settings,
 #include "gameplay_mission_timer_publish.hpp"
 #include "esp_scan.hpp"
 #include "esp_cyberware.hpp"
+#include "v5_phase1_world.hpp"
+#include "v5_phase1_gps_loot.hpp"
 
 extern "C" int mandy_v34_never_wanted_test() noexcept {
     return wanted_local::test_policy();

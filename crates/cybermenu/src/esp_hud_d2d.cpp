@@ -43,6 +43,13 @@ constexpr std::uint8_t kKindHostile = 3;
 constexpr std::uint8_t kKindVehicle = 4;
 constexpr std::uint8_t kKindCorpse = 5;
 constexpr std::uint8_t kKindGang = 6;
+constexpr std::uint8_t kKindCctv = 7;
+constexpr std::uint8_t kKindAtm = 8;
+constexpr std::uint8_t kKindAlarm = 9;
+
+inline bool is_city_facility_kind(std::uint8_t k) noexcept {
+    return k == kKindCctv || k == kKindAtm || k == kKindAlarm;
+}
 
 constexpr std::uint8_t kFlagOnScreen = 1u << 0;
 constexpr std::uint8_t kFlagConeValid = 1u << 7;
@@ -234,7 +241,8 @@ struct RenderArsenal {
     std::uint8_t parry_mode;
     std::uint8_t parry_state;        // 0=idle, 1=windup, 2=parried, 3=riposte
     std::uint8_t reticle_mode;       // 0=off, 1=active_scan_only, 2=always
-    std::uint8_t pad_a[6];
+    std::uint8_t hack_count;         // 1..5
+    std::uint8_t pad_a[5];
     float scanner_anim;
     float dpi_scale;                 // 真实显示器 DPI 倍率（GetDpiForMonitor / 96.0；<=0.1 按分辨率）
     float reserved_f1;
@@ -254,6 +262,51 @@ struct RenderArsenal {
     char hack_upload_label[40];
     char aim_pill_text[56];
     char parry_pill_text[56];
+};
+
+constexpr std::uint32_t kMaxArChevrons = 12;
+constexpr std::uint32_t kMaxLootBeacons = 24;
+
+struct ArChevron {
+    float left_x, left_y;
+    float tip_x, tip_y;
+    float right_x, right_y;
+    float tail_x, tail_y;
+    float dist;
+    float alpha;
+};
+
+struct LootBeacon {
+    float sx, sy;
+    float dist;
+    std::uint8_t category;
+    std::uint8_t on_screen;
+    std::uint8_t pad[2];
+    std::uint32_t handle;
+    char name[40];
+};
+
+struct V5HudSnapshot {
+    std::uint8_t ar_active;
+    std::uint8_t ar_is_mission;
+    std::uint8_t ar_chevron_count;
+    std::uint8_t ar_turn_dir;
+    float ar_turn_sx, ar_turn_sy;
+    float ar_turn_dist;
+    float ar_route_remaining_m;
+    ArChevron chevrons[kMaxArChevrons];
+    std::uint32_t loot_count;
+    std::uint32_t loot_total_nearby;
+    LootBeacon loot[kMaxLootBeacons];
+    std::uint8_t cctv_active;
+    std::uint8_t jam_active;
+    std::uint8_t x3gps_active;
+    std::uint8_t pad_c;
+    float cctv_fov;
+    float cctv_yaw_deg;
+    float cctv_pitch_deg;
+    float jam_remaining_sec;
+    char cctv_tag[32];
 };
 
 struct RenderFrame {
@@ -326,8 +379,15 @@ struct RenderFrame {
     RenderHudNotice hud_notices[2];
     RenderArsenal arsenal;
     RenderTarget targets[max_targets];
+    V5HudSnapshot v5;
+    float v5_loot_alpha;
+    std::uint8_t v5_standalone_only;
+    std::uint8_t v5_pad[3];
 };
 
+static_assert(sizeof(ArChevron) == 40, "ArChevron size mismatch");
+static_assert(sizeof(LootBeacon) == 60, "LootBeacon size mismatch");
+static_assert(sizeof(V5HudSnapshot) == 2000, "V5HudSnapshot size mismatch");
 static_assert(sizeof(RenderTarget) == 164, "RenderTarget size mismatch");
 static_assert(sizeof(RenderFocusInfo) == 820, "RenderFocusInfo size mismatch");
 static_assert(sizeof(RenderPoliceSubject) == 96, "RenderPoliceSubject size mismatch");
@@ -341,7 +401,8 @@ static_assert(offsetof(RenderFrame, world_loc_line) == 244, "RenderFrame world_l
 static_assert(offsetof(RenderFrame, awakening) == 2344, "RenderFrame awakening offset mismatch");
 static_assert(offsetof(RenderFrame, arsenal) == 2920, "RenderFrame arsenal offset mismatch");
 static_assert(offsetof(RenderFrame, targets) == 3312, "RenderFrame targets offset mismatch");
-static_assert(sizeof(RenderFrame) == 3312 + max_targets * 164, "RenderFrame size mismatch");
+static_assert(offsetof(RenderFrame, v5) == 3312 + max_targets * 164, "RenderFrame v5 offset mismatch");
+static_assert(sizeof(RenderFrame) == 3312 + max_targets * 164 + 2008, "RenderFrame size mismatch");
 
 template <typename T>
 inline T clamp_val(T v, T lo, T hi) noexcept {
@@ -443,6 +504,9 @@ D2D1_COLOR_F kind_color(std::uint8_t kind, const Palette& p) noexcept {
         case kKindLaw: return p.law;
         case kKindVehicle: return p.vehicle;
         case kKindCorpse: return p.corpse;
+        case kKindCctv: return rgba(66, 227, 255);
+        case kKindAtm: return rgba(75, 240, 168);
+        case kKindAlarm: return rgba(255, 190, 61);
         default: return p.civilian;
     }
 }
@@ -640,7 +704,10 @@ TargetBox compute_target_box(const RenderTarget& t, float w, float h) noexcept {
     const float top = t.screen_top * h;
     const float bot = t.screen_bottom * h;
     const float bh = std::max(14.0f, bot - top);
-    const float ratio = (t.kind == kKindVehicle) ? 0.95f : (t.kind == kKindCorpse ? 0.72f : 0.30f);
+    const float ratio = (t.kind == kKindVehicle) ? 0.95f
+        : (t.kind == kKindCctv || t.kind == kKindAlarm ? 0.85f
+        : (t.kind == kKindAtm ? 0.58f
+        : (t.kind == kKindCorpse ? 0.72f : 0.30f)));
     const float half_w = clamp_f(bh * ratio, 10.0f, w * 0.22f);
     return {sx, sy, sx - half_w, sx + half_w, top, bot, half_w * 2.0f, bh};
 }
@@ -969,8 +1036,8 @@ void draw_entities(DrawCtx& d, const RenderFrame& f, const Palette& pal) noexcep
                          D2D1::RectF(db.cx - 88.0f * d.s, db.top - 18.0f * d.s, db.cx + 88.0f * d.s, db.top - 2.0f * d.s),
                          label_col, a);
 
-            // 左侧竖向极细血条
-            if ((t.kind != kKindCivilian || is_focused) && t.hp_pct <= 100) {
+            // 左侧竖向极细血条（城市设施不绘血条）
+            if (!is_city_facility_kind(t.kind) && (t.kind != kKindCivilian || is_focused) && t.hp_pct <= 100) {
                 const float hp_frac = static_cast<float>(t.hp_pct) / 100.0f;
                 const float bx = db.left - 5.0f * d.s;
                 d.crisp_line(bx, db.top, bx, db.bottom, rgba(255, 255, 255, 0.22f), 2.0f * d.s, 0.72f * a);
@@ -1529,8 +1596,16 @@ void draw_police_lightbar(DrawCtx& d, float rx, float ry, float panel_w, const P
 // 主角个人系统（NEURAL OS）专属几何矢量图标 + VCPD 金蓝执法警徽仪式绘制
 // ============================================================================
 
+inline int bus_of_protocol_bit(int bit) noexcept {
+    if ((bit >= 0 && bit < 10) || bit == 41) return 0;   // BIO
+    if (bit >= 10 && bit < 19) return 1;                 // ARM
+    if ((bit >= 19 && bit < 24) || bit == 39) return 2;  // LAW
+    if ((bit >= 24 && bit < 33) || bit == 42 || bit == 43) return 3; // VEH
+    return 4;                                            // TIM
+}
+
 inline D2D1_COLOR_F protocol_color(int bit) noexcept {
-    static const int kRgb[39][3] = {
+    static const int kRgb[45][3] = {
         // BIO (0..9)
         {75, 240, 168}, {75, 240, 168}, {88, 232, 176}, {75, 240, 168}, {94, 240, 180},
         {77, 232, 164}, {94, 232, 200}, {75, 240, 168}, {86, 232, 184}, {94, 240, 168},
@@ -1544,8 +1619,10 @@ inline D2D1_COLOR_F protocol_color(int bit) noexcept {
         {88, 216, 255}, {66, 227, 255}, {199, 125, 255}, {110, 231, 255},
         // TIM (33..38)
         {255, 210, 90}, {255, 223, 120}, {255, 198, 74}, {255, 210, 90}, {255, 224, 130}, {183, 140, 255},
+        // v5 Phase 1 (39..44): OpenCarry, OpenAllDoors, SprintIndoors, ArGps, X3Gps, CityHack
+        {92, 224, 255}, {76, 232, 188}, {94, 240, 168}, {66, 227, 255}, {110, 238, 255}, {204, 118, 255},
     };
-    const int i = clamp_val(bit, 0, 38);
+    const int i = clamp_val(bit, 0, 44);
     return rgba(kRgb[i][0], kRgb[i][1], kRgb[i][2]);
 }
 
@@ -1575,7 +1652,7 @@ void draw_protocol_icon(DrawCtx& d, std::uint8_t icon_id, float cx, float cy, fl
     const float lw = std::max(1.05f, r * 0.165f);
     switch (icon_id) {
         case 0: // 绝对生物力场：护盾 + 生命十字
-        case 41: {
+        case 52: {
             const D2D1_POINT_2F pts[6]{
                 {cx, cy - r * 0.94f}, {cx + r * 0.80f, cy - r * 0.54f}, {cx + r * 0.66f, cy + r * 0.28f},
                 {cx, cy + r * 0.94f}, {cx - r * 0.66f, cy + r * 0.28f}, {cx - r * 0.80f, cy - r * 0.54f},
@@ -1602,7 +1679,7 @@ void draw_protocol_icon(DrawCtx& d, std::uint8_t icon_id, float cx, float cy, fl
             }
             break;
         }
-        case 9: { // 肾上腺素循环：闪电
+        case 9: case 41: { // 肾上腺素循环 / 室内冲刺解限：闪电
             const D2D1_POINT_2F pts[6]{
                 {cx + r * 0.16f, cy - r * 0.92f}, {cx - r * 0.56f, cy + r * 0.06f}, {cx + r * 0.04f, cy + r * 0.06f},
                 {cx - r * 0.16f, cy + r * 0.92f}, {cx + r * 0.56f, cy - r * 0.08f}, {cx - r * 0.04f, cy - r * 0.08f},
@@ -1658,7 +1735,7 @@ void draw_protocol_icon(DrawCtx& d, std::uint8_t icon_id, float cx, float cy, fl
             draw_polygon(d, pts, 16, col, lw, 0.24f * a_mult, a_mult);
             break;
         }
-        case 19: case 20: case 23: { // VCPD 司法权限：六角警盾 + 星芯
+        case 19: case 20: case 23: case 39: { // VCPD 司法权限 / 合法持枪豁免：六角警盾 + 星芯
             const D2D1_POINT_2F pts[6]{
                 {cx, cy - r * 0.92f}, {cx + r * 0.76f, cy - r * 0.44f}, {cx + r * 0.62f, cy + r * 0.44f},
                 {cx, cy + r * 0.92f}, {cx - r * 0.62f, cy + r * 0.44f}, {cx - r * 0.76f, cy - r * 0.44f},
@@ -1687,7 +1764,7 @@ void draw_protocol_icon(DrawCtx& d, std::uint8_t icon_id, float cx, float cy, fl
             d.rt->FillEllipse(D2D1::Ellipse({cx + r * 0.44f, cy + r * 0.50f}, r * 0.18f, r * 0.18f), d.brush);
             break;
         }
-        case 25: { // 无限推进：双涡流尾焰箭
+        case 25: case 42: case 43: { // 无限推进 / AR 路面导航 / x3GPS：双箭尾焰
             d.set_color(col, a_mult);
             d.rt->DrawLine({cx - r * 0.74f, cy - r * 0.52f}, {cx - r * 0.12f, cy}, d.brush, lw);
             d.rt->DrawLine({cx - r * 0.12f, cy}, {cx - r * 0.74f, cy + r * 0.52f}, d.brush, lw);
@@ -1695,7 +1772,7 @@ void draw_protocol_icon(DrawCtx& d, std::uint8_t icon_id, float cx, float cy, fl
             d.rt->DrawLine({cx + r * 0.56f, cy}, {cx - r * 0.12f, cy + r * 0.64f}, d.brush, lw);
             break;
         }
-        case 31: case 32: case 40: { // 相位穿透 / 空间跃迁 / 飞行：矢量升力翼箭
+        case 31: case 32: case 51: case 59: { // 相位穿透 / 空间跃迁 / 飞行 / 酒店快传：矢量升力翼箭
             const D2D1_POINT_2F wing[6]{
                 {cx, cy - r * 0.86f}, {cx + r * 0.88f, cy + r * 0.08f}, {cx + r * 0.30f, cy + r * 0.02f},
                 {cx, cy + r * 0.80f}, {cx - r * 0.30f, cy + r * 0.02f}, {cx - r * 0.88f, cy + r * 0.08f},
@@ -1712,14 +1789,23 @@ void draw_protocol_icon(DrawCtx& d, std::uint8_t icon_id, float cx, float cy, fl
             d.rt->DrawLine({cx, cy}, {cx + r * 0.36f, cy + r * 0.24f}, d.brush, lw);
             break;
         }
-        case 42: { // 光学声呐波纹
+        case 40: { // 全图自动开门与解锁室内：解锁门框 + 开放隙
+            d.set_color(col, 0.16f * a_mult);
+            d.rt->FillRectangle(D2D1::RectF(cx - r * 0.56f, cy - r * 0.74f, cx + r * 0.56f, cy + r * 0.78f), d.brush);
+            d.set_color(col, a_mult);
+            d.rt->DrawRectangle(D2D1::RectF(cx - r * 0.56f, cy - r * 0.74f, cx + r * 0.56f, cy + r * 0.78f), d.brush, lw);
+            d.rt->DrawLine({cx - r * 0.14f, cy}, {cx + r * 0.34f, cy}, d.brush, lw);
+            d.rt->FillEllipse(D2D1::Ellipse({cx + r * 0.30f, cy}, r * 0.14f, r * 0.14f), d.brush);
+            break;
+        }
+        case 53: { // 光学声呐波纹
             d.set_color(col, a_mult);
             d.rt->DrawEllipse(D2D1::Ellipse({cx, cy}, r * 0.86f, r * 0.86f), d.brush, lw);
             d.rt->DrawEllipse(D2D1::Ellipse({cx, cy}, r * 0.48f, r * 0.48f), d.brush, lw * 0.85f);
             d.rt->FillEllipse(D2D1::Ellipse({cx, cy}, r * 0.18f, r * 0.18f), d.brush);
             break;
         }
-        case 43: { // F2 分子外观重构：交错分子轨道 + 发光核心
+        case 54: { // F2 分子外观重构：交错分子轨道 + 发光核心
             d.set_color(col, a_mult);
             d.rt->DrawEllipse(D2D1::Ellipse({cx, cy}, r * 0.90f, r * 0.42f), d.brush, lw);
             d.rt->DrawEllipse(D2D1::Ellipse({cx, cy}, r * 0.42f, r * 0.90f), d.brush, lw);
@@ -1729,7 +1815,7 @@ void draw_protocol_icon(DrawCtx& d, std::uint8_t icon_id, float cx, float cy, fl
             d.rt->FillEllipse(D2D1::Ellipse({cx, cy - r * 0.84f}, r * 0.12f, r * 0.12f), d.brush);
             break;
         }
-        case 44: { // 黑墙协议越界：猩红裂隙菱门
+        case 55: { // 黑墙协议越界：猩红裂隙菱门
             const D2D1_POINT_2F dm[4]{
                 {cx, cy - r * 0.90f}, {cx + r * 0.84f, cy}, {cx, cy + r * 0.90f}, {cx - r * 0.84f, cy},
             };
@@ -1740,7 +1826,7 @@ void draw_protocol_icon(DrawCtx& d, std::uint8_t icon_id, float cx, float cy, fl
             d.rt->DrawLine({cx + r * 0.12f, cy + r * 0.12f}, {cx + r * 0.50f, cy - r * 0.44f}, d.brush, lw);
             break;
         }
-        case 45: { // Quickhack 远程黑客：接入芯片 + 无线脉冲弧
+        case 44: case 56: { // Quickhack / 城市设施黑客：接入芯片 + 无线脉冲引脚
             d.set_color(col, 0.18f * a_mult);
             d.rt->FillRectangle(D2D1::RectF(cx - r * 0.48f, cy - r * 0.48f, cx + r * 0.48f, cy + r * 0.48f), d.brush);
             d.set_color(col, a_mult);
@@ -1755,7 +1841,7 @@ void draw_protocol_icon(DrawCtx& d, std::uint8_t icon_id, float cx, float cy, fl
             }
             break;
         }
-        case 46: { // Smart-Link 智能自瞄：精密菱形弹道准星
+        case 57: { // Smart-Link 智能自瞄：精密菱形弹道准星
             const D2D1_POINT_2F dm[4]{
                 {cx, cy - r * 0.82f}, {cx + r * 0.82f, cy}, {cx, cy + r * 0.82f}, {cx - r * 0.82f, cy},
             };
@@ -1766,12 +1852,20 @@ void draw_protocol_icon(DrawCtx& d, std::uint8_t icon_id, float cx, float cy, fl
             d.rt->FillEllipse(D2D1::Ellipse({cx, cy}, r * 0.20f, r * 0.20f), d.brush);
             break;
         }
-        case 47: { // 空手接白刃：金色防御弧 + 偏转刃芒
+        case 58: { // 空手接白刃：金色防御弧 + 偏转刃芒
             d.draw_arc(cx, cy, r * 0.82f, -kPi * 0.85f, kPi * 0.70f, col, lw * 1.15f, a_mult, false);
             d.set_color(rgba(255, 240, 180), a_mult);
             d.rt->DrawLine({cx - r * 0.54f, cy + r * 0.52f}, {cx + r * 0.54f, cy - r * 0.52f}, d.brush, lw);
             d.rt->DrawLine({cx + r * 0.10f, cy - r * 0.56f}, {cx + r * 0.56f, cy - r * 0.54f}, d.brush, lw);
             d.rt->DrawLine({cx + r * 0.56f, cy - r * 0.54f}, {cx + r * 0.52f, cy - r * 0.08f}, d.brush, lw);
+            break;
+        }
+        case 60: { // 告警三角
+            const D2D1_POINT_2F tri[3]{{cx, cy - r * 0.85f}, {cx + r * 0.82f, cy + r * 0.72f}, {cx - r * 0.82f, cy + r * 0.72f}};
+            draw_polygon(d, tri, 3, col, lw, 0.20f * a_mult, a_mult);
+            d.set_color(col, a_mult);
+            d.rt->DrawLine({cx, cy - r * 0.34f}, {cx, cy + r * 0.20f}, d.brush, lw);
+            d.rt->FillEllipse(D2D1::Ellipse({cx, cy + r * 0.44f}, r * 0.11f, r * 0.11f), d.brush);
             break;
         }
         default: { // 通用神经系统菱形核心
@@ -1868,7 +1962,7 @@ void draw_hero_crest(DrawCtx& d, float cx, float cy, std::uint8_t icon_id, D2D1_
         }
         draw_polygon(d, star, 10, revoked ? rgba(158, 138, 98) : rgba(255, 223, 120), 0.6f * sc, a_mult, 0.0f);
         draw_polygon(d, star, 10, rgba(255, 255, 255), 0.55f * sc, 0.0f, 0.85f * a_mult);
-    } else if (icon_id == 43) {
+    } else if (icon_id == 54) {
         // F2 分子外观重构专属双环旋转徽章（翠绿/青蓝双椭圆分子轨道 + 发光粒子）
         const D2D1_MATRIX_3X2_F saved = D2D1::Matrix3x2F::Identity();
         d.rt->GetTransform(const_cast<D2D1_MATRIX_3X2_F*>(&saved));
@@ -1885,7 +1979,7 @@ void draw_hero_crest(DrawCtx& d, float cx, float cy, std::uint8_t icon_id, D2D1_
         d.rt->SetTransform(saved);
         d.set_color(rgba(255, 255, 255), 0.96f * a_mult);
         d.rt->FillEllipse(D2D1::Ellipse({cx, cy}, 3.6f * sc, 3.6f * sc), d.brush);
-    } else if (icon_id == 44) {
+    } else if (icon_id == 55) {
         // 黑墙协议越界专属猩红八角裂隙徽章（仅顶部横幅，游戏世界内零 2D 叠加）
         D2D1_POINT_2F oct[8]{};
         for (int i = 0; i < 8; ++i) {
@@ -1893,7 +1987,7 @@ void draw_hero_crest(DrawCtx& d, float cx, float cy, std::uint8_t icon_id, D2D1_
             oct[i] = {cx + std::cos(ang) * 14.8f * sc, cy + std::sin(ang) * 14.8f * sc};
         }
         draw_polygon(d, oct, 8, col, 1.55f * sc, 0.24f * a_mult, a_mult);
-        draw_protocol_icon(d, 44, cx, cy, 9.6f * sc, rgba(255, 228, 234), 0.98f * a_mult);
+        draw_protocol_icon(d, 55, cx, cy, 9.6f * sc, rgba(255, 228, 234), 0.98f * a_mult);
     } else if (icon_id == 0 || icon_id == 1 || icon_id == 3) {
         // 六角生物力场核心徽章
         D2D1_POINT_2F hex[6]{};
@@ -2253,7 +2347,7 @@ void draw_neural_os_rack(DrawCtx& d, const RenderFrame& f, const Palette& pal) n
     const float ra = clamp_f(f.mod_rack_alpha, 0.0f, 1.0f);
 
     int total_on = 0;
-    for (int bit = 0; bit < 39; ++bit) {
+    for (int bit = 0; bit < 45; ++bit) {
         if ((f.protocol_mask & (1ull << bit)) != 0) ++total_on;
     }
 
@@ -2299,10 +2393,12 @@ void draw_neural_os_rack(DrawCtx& d, const RenderFrame& f, const Palette& pal) n
         for (int b = 0; b < 5; ++b) {
             const auto& bus = buses[b];
             const float by = rack_y + (23.0f + static_cast<float>(b) * 16.0f) * d.s;
-            int on_bits[12]{};
+            int on_bits[14]{};
             int on_n = 0;
-            for (int bit = bus.bit_lo; bit < bus.bit_hi && on_n < 12; ++bit) {
-                if ((f.protocol_mask & (1ull << bit)) != 0) on_bits[on_n++] = bit;
+            for (int bit = 0; bit < 45 && on_n < 14; ++bit) {
+                if (bus_of_protocol_bit(bit) == b && (f.protocol_mask & (1ull << bit)) != 0) {
+                    on_bits[on_n++] = bit;
+                }
             }
             const bool has_any = on_n > 0;
             const float fl = clamp_f(f.bus_flash[b], 0.0f, 1.0f);
@@ -2352,7 +2448,7 @@ void draw_neural_os_rack(DrawCtx& d, const RenderFrame& f, const Palette& pal) n
         const float cell = std::floor((panel_w - pad_x * 2.0f - gap * static_cast<float>(cols - 1)) / static_cast<float>(cols));
         const float head_h = 21.0f * d.s;
         int idx = 0;
-        for (int bit = 0; bit < 39; ++bit) {
+        for (int bit = 0; bit < 45; ++bit) {
             if ((f.protocol_mask & (1ull << bit)) == 0) continue;
             const int c = idx % cols;
             const int r_idx = idx / cols;
@@ -2641,14 +2737,22 @@ void draw_kiroshi_scanner_backdrop(DrawCtx& d, const RenderFrame& f, const Palet
                  rgba(182, 244, 255), sa);
 }
 
+inline int quickhack_row_count(const RenderArsenal& ar) noexcept {
+    if (ar.hack_count >= 1 && ar.hack_count <= 5) return static_cast<int>(ar.hack_count);
+    if (ar.hack_kind == 3) return 3;
+    if (ar.hack_kind == 4 || ar.hack_kind == 5) return 2;
+    return 5;
+}
+
 D2D1_RECT_F compute_quickhack_stack_rect(const RenderFrame& f, float s) noexcept {
     const float w = static_cast<float>(f.width);
     const float h = static_cast<float>(f.height);
     const float core_x = f.safe_left;
     const float core_w = f.safe_width > 100.0f ? f.safe_width : w;
     const float cockpit_res = (f.cockpit.anim > 0.05f ? 110.0f : 36.0f) * s;
+    const int nrows = quickhack_row_count(f.arsenal);
     const float sw = 336.0f * s;
-    const float sh = 160.0f * s;
+    const float sh = (42.0f + static_cast<float>(nrows) * 24.0f) * s;
 
     const D2D1_RECT_F card = compute_focus_card_rect(f, s);
     float sx = card.left;
@@ -2673,10 +2777,13 @@ void draw_quickhack_stack(DrawCtx& d, const RenderFrame& f, const Palette& pal) 
     const auto& ar = f.arsenal;
     const float w = static_cast<float>(f.width);
     const float h = static_cast<float>(f.height);
-    const bool is_veh = ar.hack_kind == 2;
-    const D2D1_COLOR_F accent = is_veh ? pal.vehicle : rgba(204, 118, 255);
+    const int nrows = quickhack_row_count(ar);
+    const D2D1_COLOR_F accent = (ar.hack_kind == 2) ? pal.vehicle
+        : (ar.hack_kind == 3 ? rgba(66, 227, 255)
+        : (ar.hack_kind == 4 ? rgba(75, 240, 168)
+        : (ar.hack_kind == 5 ? rgba(255, 190, 61) : rgba(204, 118, 255))));
 
-    // 1. 与信息卡完全共享显示逻辑（被动/主动扫描通用，无持枪限制）：赛博接入仓开启且锁定存活目标/载具时同步展开，取消 RAM 设定
+    // 1. 与信息卡完全共享显示逻辑（被动/主动扫描通用，无持枪限制）：赛博接入仓开启且锁定存活目标/载具/城市设施时同步展开
     const bool scan_on = (f.layer_flags & kLayerTargetScan) != 0;
     const float qha = (scan_on && f.has_focus != 0) ? clamp_f(f.focus_anim, 0.0f, 1.0f) : 0.0f;
     if (qha > 0.02f && ar.cyberdeck_enabled != 0 && ar.hack_kind != 0) {
@@ -2689,23 +2796,33 @@ void draw_quickhack_stack(DrawCtx& d, const RenderFrame& f, const Palette& pal) 
         d.rt->FillRectangle(D2D1::RectF(sx, sy + 7.0f * d.s, sx + 3.0f * d.s, sy + sh), d.brush);
         d.rt->FillRectangle(D2D1::RectF(sx + 7.0f * d.s, sy, sx + 56.0f * d.s, sy + 2.0f * d.s), d.brush);
 
-        draw_protocol_icon(d, 45, sx + 17.0f * d.s, sy + 13.0f * d.s, 5.5f * d.s, accent, qha);
-        const wchar_t* hdr = is_veh
-            ? (f.english ? L"CYBERDECK // VEHICLE HACKS" : L"赛博接入仓 // 载具远程接管")
-            : (f.english ? L"CYBERDECK // NEURAL HACKS" : L"赛博接入仓 // 义体神经入侵");
+        draw_protocol_icon(d, 56, sx + 17.0f * d.s, sy + 13.0f * d.s, 5.5f * d.s, accent, qha);
+        const wchar_t* hdr = nullptr;
+        switch (ar.hack_kind) {
+            case 2: hdr = f.english ? L"CYBERDECK // VEHICLE HACKS" : L"赛博接入仓 // 载具远程接管"; break;
+            case 3: hdr = f.english ? L"CITY GRID // CCTV CONTROL" : L"城市网联 // CCTV 监控接管"; break;
+            case 4: hdr = f.english ? L"CITY GRID // ATM TERMINAL" : L"城市网联 // ATM 金融终端"; break;
+            case 5: hdr = f.english ? L"CITY GRID // ALARM GATEWAY" : L"城市网联 // 安防警报网关"; break;
+            default: hdr = f.english ? L"CYBERDECK // NEURAL HACKS" : L"赛博接入仓 // 义体神经入侵"; break;
+        }
         d.crisp_text(hdr, d.fonts.mono_small.Get(),
                      D2D1::RectF(sx + 27.0f * d.s, sy + 4.0f * d.s, sx + sw - 104.0f * d.s, sy + 21.0f * d.s),
                      accent, qha);
-        const wchar_t* key_hint = active_cursor
-            ? L"↑↓/QE · F/1-5"
-            : (f.english ? L"KEYS 1-5" : L"数字键 1-5");
-        d.crisp_text(key_hint, d.fonts.mono_right.Get(),
+        wchar_t key_hint_buf[32]{};
+        if (active_cursor) {
+            swprintf_s(key_hint_buf, L"↑↓/QE · F/1-%d", nrows);
+        } else if (f.english) {
+            swprintf_s(key_hint_buf, L"KEYS 1-%d", nrows);
+        } else {
+            swprintf_s(key_hint_buf, L"数字键 1-%d", nrows);
+        }
+        d.crisp_text(key_hint_buf, d.fonts.mono_right.Get(),
                      D2D1::RectF(sx + sw - 108.0f * d.s, sy + 4.0f * d.s, sx + sw - 10.0f * d.s, sy + 21.0f * d.s),
                      rgba(156, 178, 200), 0.92f * qha);
 
         const float row_h = 22.0f * d.s;
         const float row_gap = 2.0f * d.s;
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < nrows; ++i) {
             const float ry = sy + 24.0f * d.s + static_cast<float>(i) * (row_h + row_gap);
             const bool up = (ar.hack_uploading != 0 && i == static_cast<int>(ar.hack_active_idx));
             const bool sel = up || (active_cursor && i == static_cast<int>(ar.hack_selected));
@@ -2737,12 +2854,15 @@ void draw_quickhack_stack(DrawCtx& d, const RenderFrame& f, const Palette& pal) 
                          sel ? rgba(255, 255, 255) : rgba(214, 228, 242), qha);
         }
 
-        const wchar_t* foot = active_cursor
-            ? (f.english ? L"ZERO-CLICK // ↑↓/QE SELECT · F OR 1-5 INSTANT CAST"
-                         : L"零点击注入 // ↑↓/QE 切项 · F 或数字键 1-5 一键直发")
-            : (f.english ? L"ZERO-CLICK // PRESS 1-5 TO INJECT INSTANTLY"
-                         : L"零点击注入 // 按数字键 1-5 直接释放对应黑客指令");
-        d.crisp_text(foot, d.fonts.ui_tiny.Get(),
+        wchar_t foot_buf[96]{};
+        if (active_cursor) {
+            if (f.english) swprintf_s(foot_buf, L"ZERO-CLICK // ↑↓/QE SELECT · F OR 1-%d INSTANT CAST", nrows);
+            else swprintf_s(foot_buf, L"零点击注入 // ↑↓/QE 切项 · F 或数字键 1-%d 一键直发", nrows);
+        } else {
+            if (f.english) swprintf_s(foot_buf, L"ZERO-CLICK // PRESS 1-%d TO INJECT INSTANTLY", nrows);
+            else swprintf_s(foot_buf, L"零点击注入 // 按数字键 1-%d 直接释放对应黑客指令", nrows);
+        }
+        d.crisp_text(foot_buf, d.fonts.ui_tiny.Get(),
                      D2D1::RectF(sx + 10.0f * d.s, sy + sh - 16.0f * d.s, sx + sw - 10.0f * d.s, sy + sh - 2.0f * d.s),
                      rgba(128, 152, 176), 0.90f * qha, false);
     }
@@ -2862,7 +2982,7 @@ void draw_smart_aim_hud(DrawCtx& d, const RenderFrame& f) noexcept {
         const float px = cx - pw * 0.5f;
         const float py = cy + 28.0f * d.s;
         d.draw_chamfer_panel(px, py, pw, ph, 4.0f * d.s, rgba(10, 13, 20, 0.86f), with_alpha(bcol, 0.72f));
-        draw_protocol_icon(d, 46, px + 13.0f * d.s, py + ph * 0.5f, 5.2f * d.s, bcol, 0.96f);
+        draw_protocol_icon(d, 57, px + 13.0f * d.s, py + ph * 0.5f, 5.2f * d.s, bcol, 0.96f);
         d.crisp_text(pill_w_txt, d.fonts.mono_small.Get(),
                      D2D1::RectF(px + 23.0f * d.s, py, px + pw - 8.0f * d.s, py + ph), bcol, 0.98f);
     }
@@ -2919,23 +3039,262 @@ void draw_reflex_parry_hud(DrawCtx& d, const RenderFrame& f) noexcept {
     d.rt->FillEllipse(D2D1::Ellipse({px + pw - 13.0f * d.s, py + ph * 0.5f}, 2.5f * d.s, 2.5f * d.s), d.brush);
 }
 
+// ============================================================================
+// CyberMenu v5.0 Phase 1：AR 3D 路面发光导航箭头 + 声呐收集品/战利品 3D 信标 + 实时 CCTV 监控取景器
+// ============================================================================
+
+void draw_ar_gps(DrawCtx& d, const RenderFrame& f) noexcept {
+    const auto& v5 = f.v5;
+    if (v5.ar_active == 0) return;
+    const float w = static_cast<float>(f.width);
+    const float h = static_cast<float>(f.height);
+    const D2D1_COLOR_F col = v5.ar_is_mission ? rgba(255, 62, 168) : rgba(56, 232, 255);
+    const D2D1_COLOR_F hi_col = v5.ar_is_mission ? rgba(255, 198, 232) : rgba(214, 250, 255);
+    const std::uint8_t cnt = std::min<std::uint8_t>(v5.ar_chevron_count, static_cast<std::uint8_t>(kMaxArChevrons));
+
+    // 从远到近绘制透视发光路面箭头（带平滑流动波脉冲）
+    const float wave = std::fmod(f.anim_time_sec * 3.8f, static_cast<float>(std::max<int>(cnt, 4)));
+    for (int i = static_cast<int>(cnt) - 1; i >= 0; --i) {
+        const auto& c = v5.chevrons[i];
+        const float base_a = clamp_f(c.alpha, 0.0f, 1.0f);
+        if (base_a <= 0.02f) continue;
+
+        const float pulse_d = std::fabs(static_cast<float>(i) - wave);
+        const float pulse = std::max(0.0f, 1.0f - pulse_d * 0.55f);
+        const float a = clamp_f(base_a * (0.72f + 0.28f * pulse), 0.12f, 0.98f);
+        const D2D1_POINT_2F p_left{c.left_x * w, c.left_y * h};
+        const D2D1_POINT_2F p_tip{c.tip_x * w, c.tip_y * h};
+        const D2D1_POINT_2F p_right{c.right_x * w, c.right_y * h};
+        const D2D1_POINT_2F p_tail{c.tail_x * w, c.tail_y * h};
+
+        const D2D1_POINT_2F quad[4]{p_left, p_tip, p_right, p_tail};
+        // 外柔光层 + 填充本体 + 锐利亮边
+        draw_polygon(d, quad, 4, col, 6.0f * d.s, 0.14f * a, 0.20f * a);
+        draw_polygon(d, quad, 4, col, 2.2f * d.s, 0.24f * a + 0.14f * pulse * a, 0.92f * a);
+        d.set_color(hi_col, (0.65f + 0.30f * pulse) * a);
+        d.rt->DrawLine(p_left, p_tip, d.brush, 1.35f * d.s);
+        d.rt->DrawLine(p_tip, p_right, d.brush, 1.35f * d.s);
+    }
+
+    // 急弯 >= 55° 悬空 AR 转向警示牌
+    if (v5.ar_turn_dir >= 1 && v5.ar_turn_dir <= 3) {
+        const float tx = clamp_f(v5.ar_turn_sx, 0.12f, 0.88f) * w;
+        const float ty = clamp_f(v5.ar_turn_sy, 0.12f, 0.72f) * h - 30.0f * d.s;
+        const float bw = 134.0f * d.s;
+        const float bh = 30.0f * d.s;
+        const float bx = tx - bw * 0.5f;
+        const float by = ty - bh;
+        const float pulse = 0.75f + 0.25f * std::sin(f.anim_time_sec * 7.0f);
+        const D2D1_COLOR_F tcol = (v5.ar_turn_dir == 3) ? rgba(255, 92, 114) : col;
+
+        d.draw_chamfer_panel(bx, by, bw, bh, 5.0f * d.s, rgba(8, 14, 22, 0.86f), with_alpha(tcol, 0.78f), pulse);
+        d.set_color(tcol, pulse);
+        d.rt->FillRectangle(D2D1::RectF(bx, by + 5.0f * d.s, bx + 3.0f * d.s, by + bh), d.brush);
+        // 向下引线指向弯道位置
+        d.crisp_line(tx, by + bh, tx, ty + 18.0f * d.s, tcol, 1.2f * d.s, 0.65f * pulse, false);
+        d.set_color(tcol, 0.90f * pulse);
+        d.rt->FillEllipse(D2D1::Ellipse({tx, ty + 18.0f * d.s}, 2.5f * d.s, 2.5f * d.s), d.brush);
+
+        const wchar_t* dir_w = (v5.ar_turn_dir == 1)
+            ? (f.english ? L"◀ LEFT" : L"◀ 左急弯")
+            : (v5.ar_turn_dir == 2
+                ? (f.english ? L"▶ RIGHT" : L"▶ 右急弯")
+                : (f.english ? L"↶ U-TURN" : L"↶ 前方掉头"));
+        wchar_t label_w[48]{};
+        swprintf_s(label_w, L"%ls  %dm", dir_w, static_cast<int>(std::lround(v5.ar_turn_dist)));
+        d.crisp_text(label_w, d.fonts.ui_med.Get(),
+                     D2D1::RectF(bx + 10.0f * d.s, by + 1.0f * d.s, bx + bw - 8.0f * d.s, by + bh - 1.0f * d.s),
+                     hi_col, 0.98f);
+    }
+
+    // 右下或中下精简 AR 路线遥测微标（含 x3GPS 激活标识）
+    if (v5.ar_route_remaining_m >= 10.0f) {
+        const float core_x = f.safe_left;
+        const float core_w = f.safe_width > 100.0f ? f.safe_width : w;
+        const float px = core_x + core_w * 0.5f - 96.0f * d.s;
+        const float py = (f.cockpit.anim > 0.05f && f.v5_standalone_only == 0) ? (h - 122.0f * d.s) : (h - 56.0f * d.s);
+        wchar_t nav_w[64]{};
+        if (v5.ar_route_remaining_m >= 1000.0f) {
+            swprintf_s(nav_w, L"%ls  %.2f km%ls",
+                       v5.ar_is_mission ? L"MISSION AR" : L"AR NAV",
+                       v5.ar_route_remaining_m * 0.001f,
+                       v5.x3gps_active ? L" · x3GPS" : L"");
+        } else {
+            swprintf_s(nav_w, L"%ls  %.0f m%ls",
+                       v5.ar_is_mission ? L"MISSION AR" : L"AR NAV",
+                       v5.ar_route_remaining_m,
+                       v5.x3gps_active ? L" · x3GPS" : L"");
+        }
+        d.draw_chamfer_panel(px, py, 192.0f * d.s, 19.0f * d.s, 4.0f * d.s,
+                             rgba(8, 14, 22, 0.78f), with_alpha(col, 0.52f), 0.92f);
+        d.crisp_text(nav_w, d.fonts.mono_center.Get(),
+                     D2D1::RectF(px, py, px + 192.0f * d.s, py + 19.0f * d.s), col, 0.95f);
+    }
+}
+
+void draw_sonar_loot(DrawCtx& d, const RenderFrame& f) noexcept {
+    const auto& v5 = f.v5;
+    const float la = clamp_f(f.v5_loot_alpha, 0.0f, 1.0f);
+    if (la <= 0.01f || v5.loot_count == 0) return;
+    const float w = static_cast<float>(f.width);
+    const float h = static_cast<float>(f.height);
+    const std::uint32_t cnt = std::min(v5.loot_count, kMaxLootBeacons);
+
+    for (std::uint32_t i = 0; i < cnt; ++i) {
+        const auto& b = v5.loot[i];
+        if (b.on_screen == 0) continue;
+        const float bx = b.sx * w;
+        const float by = b.sy * h;
+        const D2D1_COLOR_F col = (b.category == 0) ? rgba(255, 118, 84)   // 武器弹药
+            : (b.category == 1 ? rgba(255, 214, 78)                        // 收集品
+            : (b.category == 2 ? rgba(75, 240, 168)                        // 补给品
+            : (b.category == 3 ? rgba(84, 224, 255)                        // 情报读物
+            : (b.category == 4 ? rgba(212, 118, 255)                       // 贵重珠宝
+            : rgba(216, 230, 244)))));
+
+        const float pulse = 0.80f + 0.20f * std::sin(f.anim_time_sec * 5.0f + static_cast<float>(i) * 0.7f);
+        const float a = la * pulse;
+        const float dr = 6.2f * d.s;
+        const D2D1_POINT_2F dm[4]{{bx, by - dr}, {bx + dr, by}, {bx, by + dr}, {bx - dr, by}};
+        draw_polygon(d, dm, 4, rgba(0, 0, 0, 0.76f), 2.4f * d.s, 0.35f * a, 0.75f * a);
+        draw_polygon(d, dm, 4, col, 1.4f * d.s, 0.24f * a, 0.96f * a);
+        d.set_color(rgba(255, 255, 255), 0.92f * a);
+        d.rt->FillEllipse(D2D1::Ellipse({bx, by}, 1.7f * d.s, 1.7f * d.s), d.brush);
+
+        // 纤细光柱上延 + 物品名称与距离胶囊
+        const float tag_y = by - 25.0f * d.s;
+        d.crisp_line(bx, by - dr, bx, tag_y + 15.0f * d.s, col, 1.0f * d.s, 0.65f * a, false);
+
+        char txt[64]{};
+        if (b.name[0] != '\0') {
+            std::snprintf(txt, sizeof(txt), "%s · %.0fm", b.name, b.dist);
+        } else {
+            std::snprintf(txt, sizeof(txt), "LOOT · %.0fm", b.dist);
+        }
+        const auto wtxt = utf8_to_wide(txt, sizeof(txt));
+        const float tw = clamp_f(d.measure_width(wtxt, d.fonts.ui_center_tiny.Get(), 168.0f * d.s) + 12.0f * d.s, 58.0f * d.s, 174.0f * d.s);
+        d.draw_chamfer_panel(bx - tw * 0.5f, tag_y, tw, 15.5f * d.s, 3.0f * d.s,
+                             rgba(8, 13, 20, 0.82f), with_alpha(col, 0.62f), a);
+        d.crisp_text(wtxt, d.fonts.ui_center_tiny.Get(),
+                     D2D1::RectF(bx - tw * 0.5f, tag_y, bx + tw * 0.5f, tag_y + 15.5f * d.s), col, a);
+    }
+}
+
+void draw_cctv_viewfinder(DrawCtx& d, const RenderFrame& f) noexcept {
+    const auto& v5 = f.v5;
+    const float w = static_cast<float>(f.width);
+    const float h = static_cast<float>(f.height);
+    const float core_x = f.safe_left;
+    const float core_w = f.safe_width > 100.0f ? f.safe_width : w;
+
+    // 即使未进入 CCTV 实时画面，若 35m 广域电子干扰生效，顶部显示精巧干扰倒计时胶囊（自动避让觉醒横幅与主动扫描顶栏）
+    if (v5.jam_active != 0 && v5.jam_remaining_sec > 0.1f && v5.cctv_active == 0) {
+        const float pw = 232.0f * d.s;
+        const float ph = 20.0f * d.s;
+        const float px = core_x + core_w * 0.5f - pw * 0.5f;
+        const float py = (f.awakening.active != 0 ? 128.0f : (f.arsenal.scanner_anim > 0.05f ? 44.0f : 16.0f)) * d.s;
+        const D2D1_COLOR_F jcol = rgba(255, 190, 61);
+        d.draw_chamfer_panel(px, py, pw, ph, 4.0f * d.s, rgba(22, 15, 6, 0.84f), with_alpha(jcol, 0.72f), 0.95f);
+        wchar_t jb[64]{};
+        if (f.english) swprintf_s(jb, L"ECM JAMMER 35M · %.1fs", v5.jam_remaining_sec);
+        else swprintf_s(jb, L"广域电子干扰 35m · 剩余 %.1fs", v5.jam_remaining_sec);
+        d.crisp_text(jb, d.fonts.mono_center.Get(), D2D1::RectF(px, py, px + pw, py + ph), jcol, 0.98f);
+    }
+
+    if (v5.cctv_active == 0) return;
+
+    const D2D1_COLOR_F cyan = rgba(66, 227, 255);
+    const D2D1_COLOR_F red = rgba(255, 58, 86);
+    const float m = 28.0f * d.s;
+    const float fx0 = core_x + m;
+    const float fx1 = core_x + core_w - m;
+    const float fy0 = m;
+    const float fy1 = h - m;
+    const float cl = 34.0f * d.s;
+
+    // 极轻边缘暗角 + 四角摄像机取景 L 型框
+    d.set_color(rgba(4, 14, 22, 0.16f));
+    d.rt->FillRectangle(D2D1::RectF(0.0f, 0.0f, w, fy0), d.brush);
+    d.rt->FillRectangle(D2D1::RectF(0.0f, fy1, w, h), d.brush);
+
+    d.crisp_line(fx0, fy0, fx0 + cl, fy0, cyan, 2.0f * d.s, 0.88f, false);
+    d.crisp_line(fx0, fy0, fx0, fy0 + cl, cyan, 2.0f * d.s, 0.88f, false);
+    d.crisp_line(fx1 - cl, fy0, fx1, fy0, cyan, 2.0f * d.s, 0.88f, false);
+    d.crisp_line(fx1, fy0, fx1, fy0 + cl, cyan, 2.0f * d.s, 0.88f, false);
+    d.crisp_line(fx0, fy1, fx0 + cl, fy1, cyan, 2.0f * d.s, 0.88f, false);
+    d.crisp_line(fx0, fy1 - cl, fx0, fy1, cyan, 2.0f * d.s, 0.88f, false);
+    d.crisp_line(fx1 - cl, fy1, fx1, fy1, cyan, 2.0f * d.s, 0.88f, false);
+    d.crisp_line(fx1, fy1 - cl, fx1, fy1, cyan, 2.0f * d.s, 0.88f, false);
+
+    // 中心轻细取景十字
+    const float cx = w * 0.5f, cy = h * 0.5f;
+    d.crisp_line(cx - 18.0f * d.s, cy, cx - 6.0f * d.s, cy, cyan, 1.1f * d.s, 0.65f, false);
+    d.crisp_line(cx + 6.0f * d.s, cy, cx + 18.0f * d.s, cy, cyan, 1.1f * d.s, 0.65f, false);
+    d.crisp_line(cx, cy - 18.0f * d.s, cx, cy - 6.0f * d.s, cyan, 1.1f * d.s, 0.65f, false);
+    d.crisp_line(cx, cy + 6.0f * d.s, cx, cy + 18.0f * d.s, cyan, 1.1f * d.s, 0.65f, false);
+
+    // 左上角 REC 脉冲与摄像头编号（保持高辨识度红色脉动不熄灭）
+    const float blink = 0.68f + 0.32f * std::sin(f.anim_time_sec * 5.2f);
+    const float pill_w = 224.0f * d.s;
+    const float pill_h = 26.0f * d.s;
+    d.draw_chamfer_panel(fx0 + 12.0f * d.s, fy0 + 10.0f * d.s, pill_w, pill_h, 5.0f * d.s,
+                         rgba(6, 12, 20, 0.86f), with_alpha(cyan, 0.66f), 0.96f);
+    d.set_color(red, blink);
+    d.rt->FillEllipse(D2D1::Ellipse({fx0 + 26.0f * d.s, fy0 + 23.0f * d.s}, 4.2f * d.s, 4.2f * d.s), d.brush);
+    auto tag_w = utf8_to_wide(v5.cctv_tag, sizeof(v5.cctv_tag));
+    if (tag_w.empty()) tag_w = L"CAM-LIVE";
+    wchar_t rec_w[64]{};
+    swprintf_s(rec_w, L"REC · %ls · LIVE FEED", tag_w.c_str());
+    d.crisp_text(rec_w, d.fonts.mono_small.Get(),
+                 D2D1::RectF(fx0 + 36.0f * d.s, fy0 + 10.0f * d.s, fx0 + 12.0f * d.s + pill_w - 8.0f * d.s, fy0 + 36.0f * d.s),
+                 rgba(232, 246, 255), 0.98f);
+
+    // 右上角云台角度与光学焦距遥测
+    const float tel_w = 248.0f * d.s;
+    d.draw_chamfer_panel(fx1 - tel_w - 12.0f * d.s, fy0 + 10.0f * d.s, tel_w, pill_h, 5.0f * d.s,
+                         rgba(6, 12, 20, 0.86f), with_alpha(cyan, 0.56f), 0.94f);
+    wchar_t tel_buf[80]{};
+    swprintf_s(tel_buf, L"AZM %03.0f° · ELV %+03.0f° · FOV %.0f°",
+               v5.cctv_yaw_deg, v5.cctv_pitch_deg, v5.cctv_fov);
+    d.crisp_text(tel_buf, d.fonts.mono_center.Get(),
+                 D2D1::RectF(fx1 - tel_w - 12.0f * d.s, fy0 + 10.0f * d.s, fx1 - 12.0f * d.s, fy0 + 36.0f * d.s),
+                 cyan, 0.96f);
+
+    // 底部操作指南条
+    const float bar_w = 430.0f * d.s;
+    const float bar_h = 24.0f * d.s;
+    const float bx = core_x + core_w * 0.5f - bar_w * 0.5f;
+    const float by = fy1 - bar_h - 10.0f * d.s;
+    d.draw_chamfer_panel(bx, by, bar_w, bar_h, 5.0f * d.s, rgba(6, 12, 20, 0.88f), with_alpha(cyan, 0.62f), 0.96f);
+    const wchar_t* hint = f.english
+        ? L"ARROWS / WASD PAN & TILT · Q/E OR +/- ZOOM · ESC EXIT FEED"
+        : L"方向键 / WASD 云台旋转 · Q/E 或 +/- 光学变焦 · ESC 退出监控";
+    d.crisp_text(hint, d.fonts.ui_center_small.Get(), D2D1::RectF(bx, by, bx + bar_w, by + bar_h),
+                 rgba(218, 240, 255), 0.96f);
+}
+
 void draw_world_scene(DrawCtx& d, const RenderFrame& f) noexcept {
     const Palette pal = theme_palette(f.theme);
-    draw_kiroshi_scanner_backdrop(d, f, pal);
-    draw_sonar_wave(d, f, pal);
-    draw_entities(d, f, pal);
-    draw_wings(d, f, pal);
-    draw_neural_os_rack(d, f, pal);
-    draw_hud_notices(d, f);
-    draw_world_bar(d, f, pal);
-    draw_cyber_cockpit(d, f, pal);
-    draw_focus_card(d, f, pal);
-    draw_quickhack_stack(d, f, pal);
-    draw_protocol_awakening(d, f);
-    draw_clear_toast(d, f);
-    draw_smart_aim_hud(d, f);
-    draw_reflex_parry_hud(d, f);
-    draw_animated_reticle(d, f, pal);
+    draw_ar_gps(d, f);
+    if (f.v5_standalone_only == 0) {
+        draw_kiroshi_scanner_backdrop(d, f, pal);
+        draw_sonar_wave(d, f, pal);
+        draw_sonar_loot(d, f);
+        draw_entities(d, f, pal);
+        draw_wings(d, f, pal);
+        draw_neural_os_rack(d, f, pal);
+        draw_hud_notices(d, f);
+        draw_world_bar(d, f, pal);
+        draw_cyber_cockpit(d, f, pal);
+        draw_focus_card(d, f, pal);
+        draw_quickhack_stack(d, f, pal);
+        draw_protocol_awakening(d, f);
+        draw_clear_toast(d, f);
+        draw_smart_aim_hud(d, f);
+        draw_reflex_parry_hud(d, f);
+        draw_animated_reticle(d, f, pal);
+    }
+    draw_cctv_viewfinder(d, f);
 }
 
 // ============================================================================
@@ -2981,8 +3340,8 @@ inline RECT clamp_rect(const RECT& r, std::uint32_t w, std::uint32_t h) noexcept
 RECT compute_world_dynamic_bounds(const RenderFrame& f, float s) noexcept {
     const float w = static_cast<float>(f.width);
     const float h = static_cast<float>(f.height);
-    // 声呐全屏波与 Kiroshi 全屏义眼光学滤镜期间直接全屏覆盖确保零残影
-    if (f.sonar_time >= 0.0f || f.arsenal.scanner_anim > 0.01f) {
+    // 声呐全屏波、Kiroshi 全屏义眼光学滤镜或实时 CCTV 取景器期间直接全屏覆盖确保零残影
+    if (f.sonar_time >= 0.0f || f.arsenal.scanner_anim > 0.01f || f.v5.cctv_active != 0) {
         return {0, 0, static_cast<LONG>(f.width), static_cast<LONG>(f.height)};
     }
 
@@ -3082,6 +3441,41 @@ RECT compute_world_dynamic_bounds(const RenderFrame& f, float s) noexcept {
         const float hx = clamp_f(f.arsenal.hack_target_sx, 0.08f, 0.92f) * w;
         const float hy = clamp_f(f.arsenal.hack_target_sy, 0.12f, 0.88f) * h;
         expand_rect(box, hx - 110.0f * s, hy - 72.0f * s, hx + 110.0f * s, hy + 72.0f * s, 10.0f);
+    }
+
+    // CyberMenu v5.0 Phase 1：AR 3D 路面导航箭头、急弯提示牌、声呐战利品信标与广域干扰胶囊边界
+    if (f.v5.ar_active != 0) {
+        const std::uint8_t ac = std::min<std::uint8_t>(f.v5.ar_chevron_count, static_cast<std::uint8_t>(kMaxArChevrons));
+        for (std::uint8_t i = 0; i < ac; ++i) {
+            const auto& c = f.v5.chevrons[i];
+            const float x0 = std::min({c.left_x, c.tip_x, c.right_x, c.tail_x}) * w;
+            const float x1 = std::max({c.left_x, c.tip_x, c.right_x, c.tail_x}) * w;
+            const float y0 = std::min({c.left_y, c.tip_y, c.right_y, c.tail_y}) * h;
+            const float y1 = std::max({c.left_y, c.tip_y, c.right_y, c.tail_y}) * h;
+            expand_rect(box, x0 - 12.0f * s, y0 - 12.0f * s, x1 + 12.0f * s, y1 + 12.0f * s, 8.0f);
+        }
+        if (f.v5.ar_turn_dir >= 1 && f.v5.ar_turn_dir <= 3) {
+            const float tx = clamp_f(f.v5.ar_turn_sx, 0.12f, 0.88f) * w;
+            const float ty = clamp_f(f.v5.ar_turn_sy, 0.12f, 0.72f) * h;
+            expand_rect(box, tx - 80.0f * s, ty - 70.0f * s, tx + 80.0f * s, ty + 28.0f * s, 8.0f);
+        }
+        if (f.v5.ar_route_remaining_m >= 10.0f) {
+            const float pcx = core_x + core_w * 0.5f;
+            expand_rect(box, pcx - 104.0f * s, h - 130.0f * s, pcx + 104.0f * s, h - 30.0f * s, 8.0f);
+        }
+    }
+    if (f.v5_standalone_only == 0 && f.v5_loot_alpha > 0.01f && f.v5.loot_count > 0) {
+        const std::uint32_t lc = std::min(f.v5.loot_count, kMaxLootBeacons);
+        for (std::uint32_t i = 0; i < lc; ++i) {
+            const auto& b = f.v5.loot[i];
+            if (b.on_screen == 0) continue;
+            const float bx = b.sx * w, by = b.sy * h;
+            expand_rect(box, bx - 94.0f * s, by - 34.0f * s, bx + 94.0f * s, by + 16.0f * s, 6.0f);
+        }
+    }
+    if (f.v5.jam_active != 0 && f.v5.jam_remaining_sec > 0.1f) {
+        const float pcx = core_x + core_w * 0.5f;
+        expand_rect(box, pcx - 124.0f * s, 10.0f * s, pcx + 124.0f * s, 158.0f * s, 6.0f);
     }
 
     return clamp_rect(box, f.width, f.height);
@@ -3618,6 +4012,8 @@ extern "C" int mandy_esp_hud_test_layered(
                 frame2->arsenal.scanner_anim <= 0.01f && frame2->arsenal.aim_locked == 0 &&
                 frame2->arsenal.parry_state == 0 && frame2->arsenal.hack_uploading == 0 &&
                 frame2->arsenal.hack_detonate_rem <= 0.0f && frame2->arsenal.f2_sweep_age < 0.0f &&
+                frame2->v5.ar_active == 0 && frame2->v5.loot_count == 0 &&
+                frame2->v5.cctv_active == 0 && frame2->v5.jam_active == 0 &&
                 (frame2->layer_flags & (kLayerWings | kLayerWorldBar | kLayerSysCore)) == 0) {
                 const auto* px = static_cast<const std::uint32_t*>(world.bits);
                 const std::size_t total = static_cast<std::size_t>(world.width) * world.height;

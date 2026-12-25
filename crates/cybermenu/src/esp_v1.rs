@@ -21,6 +21,14 @@ pub(crate) const KIND_HOSTILE: u8 = 3;
 pub(crate) const KIND_VEHICLE: u8 = 4;
 pub(crate) const KIND_CORPSE: u8 = 5;
 pub(crate) const KIND_GANG: u8 = 6;
+pub(crate) const KIND_CCTV: u8 = 7;
+pub(crate) const KIND_ATM: u8 = 8;
+pub(crate) const KIND_ALARM: u8 = 9;
+
+#[inline]
+pub(crate) fn is_city_facility(kind: u8) -> bool {
+    matches!(kind, KIND_CCTV | KIND_ATM | KIND_ALARM)
+}
 
 pub(crate) const FLAG_ON_SCREEN: u8 = 1 << 0;
 pub(crate) const FLAG_ARMED: u8 = 1 << 1;
@@ -304,6 +312,11 @@ pub(crate) struct EspConfig {
     pub aimbot_filter: u8,
     pub blackwall_filter: u8,
     pub parry_mode: u8,
+    // CyberMenu v5.0 Phase 1 配置
+    pub city_hack_enabled: bool,
+    pub city_filter: u8,
+    pub sonar_loot_mode: u8,
+    pub ar_gps_enabled: bool,
 }
 
 impl Default for EspConfig {
@@ -333,6 +346,10 @@ impl Default for EspConfig {
             aimbot_filter: AIM_FILTER_THREATS,
             blackwall_filter: AIM_FILTER_THREATS,
             parry_mode: PARRY_OFF,
+            city_hack_enabled: true,
+            city_filter: 0,
+            sonar_loot_mode: 0,
+            ar_gps_enabled: false,
         }
     }
 }
@@ -418,6 +435,14 @@ impl EspConfig {
         // 智能自瞄已临时下线，关闭骨骼矩阵扫描（1 << 9）以节省脚本线程开销
         if self.parry_mode != PARRY_OFF {
             flags |= 1 << 10;
+        }
+        if self.cyberdeck_enabled && self.city_hack_enabled && self.target_scan_active(scanner_open) {
+            flags |= 1 << 11;
+            if self.city_filter == 1 {
+                flags |= 1 << 12;
+            } else if self.city_filter == 2 {
+                flags |= 1 << 13;
+            }
         }
         flags
     }
@@ -1236,7 +1261,8 @@ pub(crate) struct RenderArsenal {
     pub parry_mode: u8,
     pub parry_state: u8,        // 0=idle, 1=windup, 2=parried, 3=riposte
     pub reticle_mode: u8,       // 0=off, 1=active_scan_only, 2=always
-    pub pad_a: [u8; 6],
+    pub hack_count: u8,         // 当前黑客选项行数（1..5，默认 5；ATM/Alarm=2，CCTV=3）
+    pub pad_a: [u8; 5],
     pub scanner_anim: f32,
     pub dpi_scale: f32,         // 真实显示器 DPI 倍率（GetDpiForMonitor / 96.0；<=0.1 按分辨率）
     pub reserved_f1: f32,
@@ -1275,7 +1301,8 @@ impl Default for RenderArsenal {
             parry_mode: PARRY_OFF,
             parry_state: 0,
             reticle_mode: RETICLE_MODE_ACTIVE_ONLY,
-            pad_a: [0; 6],
+            hack_count: 5,
+            pad_a: [0; 5],
             scanner_anim: 0.0,
             dpi_scale: 0.0,
             reserved_f1: 0.0,
@@ -1371,6 +1398,10 @@ pub(crate) struct RenderFrame {
     pub hud_notices: [RenderHudNotice; 2],
     pub arsenal: RenderArsenal,
     pub targets: [RenderTarget; MAX_TARGETS],
+    pub v5: crate::v5_features::V5HudSnapshot,
+    pub v5_loot_alpha: f32,
+    pub v5_standalone_only: u8,
+    pub v5_pad: [u8; 3],
 }
 
 impl Default for RenderFrame {
@@ -1445,6 +1476,10 @@ impl Default for RenderFrame {
             hud_notices: [RenderHudNotice::default(); 2],
             arsenal: RenderArsenal::default(),
             targets: [RenderTarget::default(); MAX_TARGETS],
+            v5: crate::v5_features::V5HudSnapshot::default(),
+            v5_loot_alpha: 0.0,
+            v5_standalone_only: 0,
+            v5_pad: [0; 3],
         }
     }
 }
@@ -1463,7 +1498,8 @@ const _: () = assert!(
         && std::mem::offset_of!(RenderFrame, awakening) == 2344
         && std::mem::offset_of!(RenderFrame, arsenal) == 2920
         && std::mem::offset_of!(RenderFrame, targets) == 3312
-        && size_of::<RenderFrame>() == 3312 + MAX_TARGETS * 164
+        && std::mem::offset_of!(RenderFrame, v5) == 3312 + MAX_TARGETS * 164
+        && size_of::<RenderFrame>() == 3312 + MAX_TARGETS * 164 + 2008
 );
 
 unsafe extern "C" {
@@ -1583,6 +1619,10 @@ pub(crate) fn has_esp_wireframe_box(t: &RawTarget, cfg: EspConfig, sonar_active:
     if t.kind == KIND_CORPSE {
         return cfg.has_layer(LAYER_SHOW_CORPSES) && (cfg.npc_esp_mode != ESP_FILTER_OFF || sonar_active);
     }
+    if is_city_facility(t.kind) {
+        return false;
+    }
+
     if t.kind == KIND_VEHICLE {
         if cfg.veh_esp_mode == ESP_FILTER_OFF {
             return sonar_active;
@@ -1609,6 +1649,10 @@ pub(crate) fn is_passively_marked(t: &RawTarget, cfg: EspConfig, sonar_active: b
     if t.kind == KIND_CORPSE {
         return cfg.has_layer(LAYER_SHOW_CORPSES) && (cfg.npc_esp_mode != ESP_FILTER_OFF || sonar_active);
     }
+    if is_city_facility(t.kind) {
+        return false;
+    }
+
     if t.kind == KIND_VEHICLE {
         if cfg.veh_esp_mode == ESP_FILTER_OFF {
             return sonar_active;
@@ -1632,6 +1676,8 @@ fn target_screen_box_norm(t: &RawTarget, aspect: f32) -> (f32, f32, f32, f32) {
     let bh = (t.screen_bottom - t.screen_top).max(0.012);
     let width_ratio = match t.kind {
         KIND_VEHICLE => 0.95,
+        KIND_CCTV | KIND_ALARM => 0.85,
+        KIND_ATM => 0.58,
         KIND_CORPSE => 0.72,
         _ => 0.30,
     };
@@ -1819,6 +1865,7 @@ impl AutoFocusSelector {
         match t.kind {
             KIND_VEHICLE => cfg.veh_scan_active(scanner_open),
             KIND_CORPSE => cfg.has_layer(LAYER_SHOW_CORPSES),
+            KIND_CCTV | KIND_ATM | KIND_ALARM => cfg.cyberdeck_enabled && cfg.city_hack_enabled,
             _ => true,
         }
     }
@@ -2103,6 +2150,9 @@ impl EspMotionTracker {
             self.last_focus_info = Some(frame.focus);
             self.last_focus_hack_kind = match locked_idx.map(|i| frame.targets[i].kind) {
                 Some(KIND_VEHICLE) => 2,
+                Some(KIND_CCTV) => 3,
+                Some(KIND_ATM) => 4,
+                Some(KIND_ALARM) => 5,
                 Some(KIND_CORPSE) | None => 0,
                 Some(_) => 1,
             };
@@ -2369,7 +2419,7 @@ impl EspMotionTracker {
                 let raw = snap.targets.get(idx)?;
                 Some(LockedTargetCtx {
                     handle: raw.handle,
-                    is_vehicle: rt.kind == KIND_VEHICLE,
+                    kind: rt.kind,
                     is_dead: rt.kind == KIND_CORPSE,
                     sx: rt.screen_x,
                     sy: rt.screen_y,
@@ -2391,6 +2441,15 @@ impl EspMotionTracker {
             bundle.config.reticle_mode.min(2)
         };
         frame.arsenal.dpi_scale = viewport.dpi_scale;
+        frame.v5 = crate::v5_features::latest_snapshot();
+        frame.v5_loot_alpha = if bundle.config.enabled && bundle.config.sonar_loot_mode < 3 {
+            crate::v5_features::loot_fade_alpha(
+                *SONAR_LOOT_AT.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
+            )
+        } else {
+            0.0
+        };
+        frame.v5_standalone_only = u8::from(!bundle.config.enabled);
 
         frame
     }
@@ -2458,7 +2517,7 @@ pub(crate) fn aggregate_stealth(snapshot: &RawSnapshot) -> u8 {
     let count = (snapshot.count as usize).min(MAX_TARGETS);
     let mut level = STEALTH_UNDETECTED;
     for t in &snapshot.targets[..count] {
-        if t.kind == KIND_VEHICLE || t.kind == KIND_CORPSE {
+        if t.kind == KIND_VEHICLE || t.kind == KIND_CORPSE || is_city_facility(t.kind) {
             continue;
         }
         if t.flags & (FLAG_TARGETING_PLAYER | FLAG_SHOOTING) != 0
@@ -2481,6 +2540,9 @@ fn callsign_prefix(kind: u8) -> &'static str {
         KIND_LAW => "L",
         KIND_VEHICLE => "V",
         KIND_CORPSE => "X",
+        KIND_CCTV => "CAM",
+        KIND_ATM => "ATM",
+        KIND_ALARM => "ALM",
         _ => "C",
     }
 }
@@ -2493,6 +2555,9 @@ fn role_label(kind: u8, english: bool) -> (&'static str, &'static str) {
         KIND_LAW => if english { ("LAW", "VCPD UNIT") } else { ("执法", "执法单位") },
         KIND_VEHICLE => if english { ("VEH", "VEHICLE") } else { ("载具", "目标载具") },
         KIND_CORPSE => if english { ("KIA", "NEUTRALIZED") } else { ("失能", "已失能目标") },
+        KIND_CCTV => if english { ("CCTV", "SURVEILLANCE CAM") } else { ("监控", "城市监控探头") },
+        KIND_ATM => if english { ("ATM", "BANK TERMINAL") } else { ("ATM", "金融自动柜员机") },
+        KIND_ALARM => if english { ("ALARM", "SECURITY PANEL") } else { ("警报", "安防警报面板") },
         _ => if english { ("CIV", "CIVILIAN") } else { ("平民", "区域平民") },
     }
 }
@@ -2574,6 +2639,16 @@ fn format_state_text(t: &RawTarget, english: bool) -> String {
     if t.kind == KIND_CORPSE {
         return if english { "NO VITAL SIGNS · DOWNED" } else { "无生命体征 · 已倒地失能" }.into();
     }
+    if t.kind == KIND_CCTV {
+        return if english { "CITY GRID · LIVE OPTICAL NODE" } else { "城市监控网络 · 在线光学探头" }.into();
+    }
+    if t.kind == KIND_ATM {
+        return if english { "FLEECA NET · CASH DISPENSER" } else { "金融外联终端 · 可远程注入吐钞" }.into();
+    }
+    if t.kind == KIND_ALARM {
+        return if english { "ACCESS GATEWAY · ARMED KEYPAD" } else { "安防门禁中控 · 联动 35m 门锁" }.into();
+    }
+
     if t.kind == KIND_VEHICLE {
         let kmh = (t.speed * 3.6).round() as i32;
         if t.flags & FLAG_IN_VEHICLE != 0 {
@@ -2643,6 +2718,37 @@ fn format_tactic_advice(t: &RawTarget, facing_deg: i32, english: bool) -> (u8, S
             },
         );
     }
+    if t.kind == KIND_CCTV {
+        return (
+            ADVICE_CAUTION,
+            if english {
+                "Hijack live camera feed for recon or jam 35m perimeter".into()
+            } else {
+                "可接管实时监控视角远程侦查，或注入 35m 广域电子干扰".into()
+            },
+        );
+    }
+    if t.kind == KIND_ATM {
+        return (
+            ADVICE_SAFE,
+            if english {
+                "Remote cash payout ($50-$5,000, 30s CD) or overload distraction".into()
+            } else {
+                "可无接触远程吐钞直入现金钱包，或过载警报牵制周边视线".into()
+            },
+        );
+    }
+    if t.kind == KIND_ALARM {
+        return (
+            ADVICE_CAUTION,
+            if english {
+                "Disarm unlocks doors within 35m and silences alarms for 60s".into()
+            } else {
+                "解除安防将同步解锁 35m 内封锁门并静默警报 60 秒".into()
+            },
+        );
+    }
+
     if t.kind == KIND_VEHICLE {
         let occupied = t.flags & FLAG_IN_VEHICLE != 0;
         if t.extra_flags & EXTRA_VEH_THREAT != 0 {
@@ -2751,6 +2857,51 @@ fn fill_focus_info(t: &RawTarget, snapshot: &RawSnapshot, callsign: &str, englis
         copy_cstr(&mut info.cell_values[idx], v);
         info.cell_tones[idx] = tone;
     };
+
+    if is_city_facility(t.kind) {
+        let raw_tag = cstr_to_str(&t.label_primary).trim();
+        let raw_sub = cstr_to_str(&t.label_secondary).trim();
+        let tag = if raw_tag.is_empty() { callsign } else { raw_tag };
+        let sub_label = if raw_sub.is_empty() { "NODE" } else { raw_sub };
+        match t.kind {
+            KIND_CCTV => {
+                copy_cstr(&mut info.title, &format!("{tag}  {}", if english { "CCTV CAMERA" } else { "监控探头" }));
+                copy_cstr(&mut info.badge, "CCTV");
+                set_cell(&mut info, 0, if english { "NODE TYPE" } else { "设备类型" }, sub_label, TONE_ACCENT);
+                set_cell(&mut info, 1, if english { "GRID STATUS" } else { "链路状态" }, if english { "ONLINE · STREAM" } else { "在线 · 实时画面" }, TONE_OK);
+                set_cell(&mut info, 2, if english { "JAM RADIUS" } else { "广域干扰半径" }, "35.0 m · 30s", TONE_WARN);
+                set_cell(&mut info, 3, if english { "RANGE / ELEV" } else { "距离 / 高差" }, &format!("{:.1}m · {:+.1}m", t.dist, t.rel_z), TONE_NORMAL);
+                set_cell(&mut info, 4, if english { "OPTICS" } else { "镜头变焦" }, "14° - 70° FOV", TONE_NORMAL);
+                set_cell(&mut info, 5, if english { "ACCESS" } else { "接入权限" }, if english { "HIJACK READY" } else { "可实时接管" }, TONE_ACCENT);
+            }
+            KIND_ATM => {
+                copy_cstr(&mut info.title, &format!("{tag}  {}", if english { "ATM TERMINAL" } else { "自动柜员机" }));
+                copy_cstr(&mut info.badge, "ATM");
+                set_cell(&mut info, 0, if english { "TERMINAL" } else { "终端型号" }, sub_label, TONE_OK);
+                set_cell(&mut info, 1, if english { "PAYOUT RANGE" } else { "远程吐钞额" }, "$50 - $5,000", TONE_OK);
+                set_cell(&mut info, 2, if english { "COOLDOWN" } else { "风控冷却" }, "30s", TONE_WARN);
+                set_cell(&mut info, 3, if english { "RANGE / ELEV" } else { "距离 / 高差" }, &format!("{:.1}m · {:+.1}m", t.dist, t.rel_z), TONE_NORMAL);
+                set_cell(&mut info, 4, if english { "ENCRYPTION" } else { "加密网关" }, "256-BIT BYPASS", TONE_ACCENT);
+                set_cell(&mut info, 5, if english { "ACCESS" } else { "接入权限" }, if english { "PAYOUT READY" } else { "可远程入账" }, TONE_OK);
+            }
+            _ => {
+                copy_cstr(&mut info.title, &format!("{tag}  {}", if english { "ALARM KEYPAD" } else { "安防警报面板" }));
+                copy_cstr(&mut info.badge, "ALARM");
+                set_cell(&mut info, 0, if english { "SECURITY NODE" } else { "面板型号" }, sub_label, TONE_WARN);
+                set_cell(&mut info, 1, if english { "DOOR LINK" } else { "联动门禁" }, if english { "35m UNLOCK" } else { "35m 范围开锁" }, TONE_OK);
+                set_cell(&mut info, 2, if english { "SILENCE WINDOW" } else { "静默窗口" }, "60s", TONE_ACCENT);
+                set_cell(&mut info, 3, if english { "RANGE / ELEV" } else { "距离 / 高差" }, &format!("{:.1}m · {:+.1}m", t.dist, t.rel_z), TONE_NORMAL);
+                set_cell(&mut info, 4, if english { "DECOY" } else { "假警报诱饵" }, if english { "DISTRACTION" } else { "引离周边警卫" }, TONE_WARN);
+                set_cell(&mut info, 5, if english { "ACCESS" } else { "接入权限" }, if english { "OVERRIDE READY" } else { "可解除门禁" }, TONE_WARN);
+            }
+        }
+        let footer = format!(
+            "PATCHBAY // ID 0x{:08X} · HASH 0x{:08X} · {:.1}m",
+            t.handle, t.model_hash as u32, t.dist
+        );
+        copy_cstr(&mut info.tech_footer, &footer);
+        return info;
+    }
 
     if t.kind == KIND_VEHICLE {
         let (veh_title, spec) = format_vehicle_display_name(
@@ -3308,6 +3459,14 @@ pub(crate) fn build_render_frame_full(
         } else if t.kind == KIND_CORPSE {
             let (short_role, _) = role_label(KIND_CORPSE, cfg.english);
             format!("{short_role} · {:.0}m", t.dist)
+        } else if is_city_facility(t.kind) {
+            let tag = cstr_to_str(&t.label_primary).trim();
+            if !tag.is_empty() {
+                format!("{tag} · {:.0}m", t.dist)
+            } else {
+                let (short_role, _) = role_label(t.kind, cfg.english);
+                format!("{short_role} · {:.0}m", t.dist)
+            }
         } else {
             let (short_fac, _) = ped_faction_labels(t, cfg.english);
             format!("{short_fac} · {:.0}m", t.dist)
@@ -3553,6 +3712,10 @@ impl SharedState {
                 aimbot_filter: AIM_FILTER_THREATS,
                 blackwall_filter: AIM_FILTER_THREATS,
                 parry_mode: PARRY_OFF,
+                city_hack_enabled: true,
+                city_filter: 0,
+                sonar_loot_mode: 0,
+                ar_gps_enabled: false,
             },
             focused: false,
             last_scan: None,
@@ -3593,6 +3756,7 @@ static ACTIVE_BACKEND: AtomicU8 = AtomicU8::new(ACTIVE_BACKEND_IDLE);
 static WAKE_EVENT: AtomicUsize = AtomicUsize::new(0);
 static SONAR_SEQ: AtomicU32 = AtomicU32::new(0);
 static SONAR_ACTIVE: AtomicBool = AtomicBool::new(false);
+static SONAR_LOOT_AT: Mutex<Option<Instant>> = Mutex::new(None);
 static PROTOCOL_MASK: AtomicU64 = AtomicU64::new(0);
 static FOCUS_SCALE_PENDING: AtomicBool = AtomicBool::new(false);
 static FOCUS_SCALE_NONZERO: AtomicBool = AtomicBool::new(false);
@@ -3791,10 +3955,101 @@ const PED_HACKS: [QuickhackSpec; 5] = [
     },
 ];
 
+const CIV_SIPHON_HACKS: [QuickhackSpec; 5] = [
+    QuickhackSpec {
+        cmd: crate::v5_features::CMD_PED_SIPHON,
+        upload_sec: 0.42,
+        name_zh: "虹吸电子银行余额",
+        name_en: "Siphon Bank Account",
+        desc_zh: "无接触提取目标数字钱包 $250-$1,200",
+        desc_en: "Contactless e-wallet siphon ($250-$1,200)",
+    },
+    PED_HACKS[0],
+    PED_HACKS[1],
+    PED_HACKS[2],
+    PED_HACKS[4],
+];
+
+const CCTV_HACKS: [QuickhackSpec; 3] = [
+    QuickhackSpec {
+        cmd: crate::v5_features::CMD_CCTV_HIJACK,
+        upload_sec: 0.28,
+        name_zh: "接管实时监控视角",
+        name_en: "Hijack Live Camera",
+        desc_zh: "接入摄像头实时画面，支持旋转与光学变焦",
+        desc_en: "Take over live CCTV lens with pan/tilt/zoom",
+    },
+    QuickhackSpec {
+        cmd: crate::v5_features::CMD_CCTV_JAM,
+        upload_sec: 0.32,
+        name_zh: "光学静默单机干扰",
+        name_en: "Jam Camera Lens",
+        desc_zh: "向当前探头注入光学噪波屏蔽信号",
+        desc_en: "Blind optical feed on target CCTV node",
+    },
+    QuickhackSpec {
+        cmd: crate::v5_features::CMD_CCTV_WIDE_JAM,
+        upload_sec: 0.48,
+        name_zh: "35m 广域电子干扰",
+        name_en: "Wide-Area Jam (35m)",
+        desc_zh: "静默周边 35m 监控并压制执法感知 30 秒",
+        desc_en: "Suppress cameras & law perception within 35m for 30s",
+    },
+];
+
+const ATM_HACKS: [QuickhackSpec; 2] = [
+    QuickhackSpec {
+        cmd: crate::v5_features::CMD_ATM_PAYOUT,
+        upload_sec: 0.42,
+        name_zh: "远程吐钞入账",
+        name_en: "Remote Cash Payout",
+        desc_zh: "强制吐钞 $50-$5,000 直入现金钱包（30s 冷却）",
+        desc_en: "Dispense $50-$5,000 directly to wallet (30s CD)",
+    },
+    QuickhackSpec {
+        cmd: crate::v5_features::CMD_ATM_OVERLOAD,
+        upload_sec: 0.32,
+        name_zh: "过载警报牵制",
+        name_en: "Overload Distraction",
+        desc_zh: "触发 ATM 故障蜂鸣声吸引路人与保安注意",
+        desc_en: "Trigger terminal fault alarm to distract guards",
+    },
+];
+
+const ALARM_HACKS: [QuickhackSpec; 2] = [
+    QuickhackSpec {
+        cmd: crate::v5_features::CMD_ALARM_DISARM,
+        upload_sec: 0.44,
+        name_zh: "解除安防并开锁 35m",
+        name_en: "Disarm & Unlock 35m",
+        desc_zh: "解锁周边 35m 封锁门并静默警报 60 秒",
+        desc_en: "Unlock doors within 35m and silence alarm for 60s",
+    },
+    QuickhackSpec {
+        cmd: crate::v5_features::CMD_ALARM_DECOY,
+        upload_sec: 0.32,
+        name_zh: "假警报诱饵引离",
+        name_en: "Trigger Decoy Alarm",
+        desc_zh: "制造定向假警报将周边巡逻引离当前通道",
+        desc_en: "Sound decoy alarm to pull nearby patrols away",
+    },
+];
+
+fn quickhack_specs_for(kind: u8, city_hack_enabled: bool) -> (u8, &'static [QuickhackSpec]) {
+    match kind {
+        KIND_VEHICLE => (2, &VEH_HACKS),
+        KIND_CCTV => (3, &CCTV_HACKS),
+        KIND_ATM => (4, &ATM_HACKS),
+        KIND_ALARM => (5, &ALARM_HACKS),
+        KIND_CIVILIAN if city_hack_enabled => (1, &CIV_SIPHON_HACKS),
+        _ => (1, &PED_HACKS),
+    }
+}
+
 #[derive(Clone, Default)]
 struct LockedTargetCtx {
     handle: u32,
-    is_vehicle: bool,
+    kind: u8,
     is_dead: bool,
     sx: f32,
     sy: f32,
@@ -3812,6 +4067,7 @@ struct ActiveUpload {
 }
 
 #[cfg(test)]
+#[allow(dead_code)]
 #[derive(Clone, Debug)]
 struct SmartAimStepOut {
     dh: f32,
@@ -4222,7 +4478,7 @@ pub(crate) fn trigger_blackwall(threats_only: bool, english: bool) -> bool {
 }
 
 fn start_quickhack_index(a: &mut ArsenalRuntime, cfg: EspConfig, idx: usize) {
-    if !cfg.cyberdeck_enabled || idx >= 5 || a.active_upload.is_some() {
+    if !cfg.cyberdeck_enabled || a.active_upload.is_some() {
         return;
     }
     let Some(tgt) = a.last_locked.clone() else {
@@ -4231,13 +4487,17 @@ fn start_quickhack_index(a: &mut ArsenalRuntime, cfg: EspConfig, idx: usize) {
     if tgt.handle == 0 || tgt.is_dead {
         return;
     }
-    let spec = if tgt.is_vehicle { VEH_HACKS[idx] } else { PED_HACKS[idx] };
+    let (_, specs) = quickhack_specs_for(tgt.kind, cfg.city_hack_enabled);
+    if idx >= specs.len() {
+        return;
+    }
+    let spec = specs[idx];
     a.selected_hack = idx as u8;
     a.active_upload = Some(ActiveUpload {
         spec,
         idx: idx as u8,
         target_handle: tgt.handle,
-        target_is_veh: tgt.is_vehicle,
+        target_is_veh: tgt.kind == KIND_VEHICLE,
         target_name: tgt.name,
         elapsed: 0.0,
     });
@@ -4323,21 +4583,29 @@ pub(crate) fn poll_v35_inputs(
         // - 被动与主动右键瞄准期间：数字键 1-5 一键直发（不抢占 Q/E/F）；
         // - 主动热键扫描开启期间：额外支持 ↑↓/QE 切项与 F 释放选中项。
         let scan_engaged = a.scanner_open || a.rmb_aim_scan;
-        let has_hackable_target = a.last_locked.as_ref().is_some_and(|t| t.handle != 0 && !t.is_dead);
-        if cfg.quickhacks_active(scan_engaged) && has_hackable_target {
+        let hack_len = a
+            .last_locked
+            .as_ref()
+            .filter(|t| t.handle != 0 && !t.is_dead)
+            .map_or(0, |t| quickhack_specs_for(t.kind, cfg.city_hack_enabled).1.len());
+        if cfg.quickhacks_active(scan_engaged) && hack_len > 0 {
+            let len_u8 = hack_len as u8;
+            if a.selected_hack >= len_u8 {
+                a.selected_hack = 0;
+            }
             if a.scanner_open {
                 if rising(2) || rising(4) {
-                    a.selected_hack = (a.selected_hack + 4) % 5;
+                    a.selected_hack = (a.selected_hack + len_u8 - 1) % len_u8;
                 }
                 if rising(3) || rising(5) {
-                    a.selected_hack = (a.selected_hack + 1) % 5;
+                    a.selected_hack = (a.selected_hack + 1) % len_u8;
                 }
                 if rising(6) {
                     let sel = usize::from(a.selected_hack);
                     start_quickhack_index(&mut a, cfg, sel);
                 }
             }
-            for digit in 0..5 {
+            for digit in 0..hack_len.min(5) {
                 if rising(7 + digit) {
                     start_quickhack_index(&mut a, cfg, digit);
                     break;
@@ -4620,32 +4888,33 @@ fn step_arsenal_frame(
         }
     }
     if let Some(done) = completed_hack {
-        // SAFETY: 投递验证后的 Quickhack 指令到脚本线程。
-        let _ = unsafe { mandy_esp_cyberware_submit(done.spec.cmd, done.target_handle, 0) };
-        if done.spec.cmd == CMD_VEH_SELF_DESTRUCT {
-            a.detonate_target = Some((done.target_handle, now + Duration::from_millis(1800)));
+        if done.spec.cmd >= 30 {
+            // 城市设施黑客与路人银行虹吸走 v5_features 专用脚本队列，真实执行回执将带入账金额/解锁门数推送至 HUD
+            let _ = crate::v5_features::submit_city_cmd(done.spec.cmd, done.target_handle, 0);
+        } else {
+            // SAFETY: 投递验证后的 Quickhack 指令到脚本线程。
+            let _ = unsafe { mandy_esp_cyberware_submit(done.spec.cmd, done.target_handle, 0) };
+            if done.spec.cmd == CMD_VEH_SELF_DESTRUCT {
+                a.detonate_target = Some((done.target_handle, now + Duration::from_millis(1800)));
+            }
+            push_direct_event(AwakeningEvent {
+                proto_tag: format!("QUICKHACK // {}", done.spec.name_en.to_ascii_uppercase()),
+                title: if cfg.english {
+                    format!("{} · Uploaded", done.spec.name_en)
+                } else {
+                    format!("{} · 注入完成", done.spec.name_zh)
+                },
+                sub: if cfg.english {
+                    format!("{} — {}", done.target_name, done.spec.desc_en)
+                } else {
+                    format!("目标：{} — {}", done.target_name, done.spec.desc_zh)
+                },
+                rgb: if done.target_is_veh { [66, 227, 255] } else { [199, 125, 255] },
+                icon_id: esp_protocols::ICON_SYS_HACK,
+                bus: 255,
+                revoked: false,
+            });
         }
-        push_direct_event(AwakeningEvent {
-            proto_tag: if cfg.english {
-                format!("QUICKHACK // {}", done.spec.name_en.to_ascii_uppercase())
-            } else {
-                format!("QUICKHACK // {}", done.spec.name_en.to_ascii_uppercase())
-            },
-            title: if cfg.english {
-                format!("{} · Uploaded", done.spec.name_en)
-            } else {
-                format!("{} · 注入完成", done.spec.name_zh)
-            },
-            sub: if cfg.english {
-                format!("{} — {}", done.target_name, done.spec.desc_en)
-            } else {
-                format!("目标：{} — {}", done.target_name, done.spec.desc_zh)
-            },
-            rgb: if done.target_is_veh { [66, 227, 255] } else { [199, 125, 255] },
-            icon_id: esp_protocols::ICON_SYS_HACK,
-            bus: 255,
-            revoked: false,
-        });
     }
 
     // 稳态平滑过渡反射闪避提示（近战期间恒定保持 1.0 透明度不闪烁，脱离近战后平滑淡出）
@@ -4674,15 +4943,17 @@ fn step_arsenal_frame(
         && let Some(tgt) = &locked
         && !tgt.is_dead
     {
-        out.hack_kind = if tgt.is_vehicle { 2 } else { 1 };
-        out.hack_selected = a.selected_hack.min(4);
+        let (hkind, specs) = quickhack_specs_for(tgt.kind, cfg.city_hack_enabled);
+        let hcount = specs.len().min(5);
+        out.hack_kind = hkind;
+        out.hack_count = hcount as u8;
+        out.hack_selected = a.selected_hack.min(hcount.saturating_sub(1) as u8);
         out.hack_target_sx = tgt.sx;
         out.hack_target_sy = tgt.sy;
-        let specs = if tgt.is_vehicle { &VEH_HACKS } else { &PED_HACKS };
-        for i in 0..5 {
+        for (i, sp) in specs.iter().take(5).enumerate() {
             copy_cstr(
                 &mut out.hack_names[i],
-                if cfg.english { specs[i].name_en } else { specs[i].name_zh },
+                if cfg.english { sp.name_en } else { sp.name_zh },
             );
         }
         if let Some((dh, until)) = a.detonate_target {
@@ -4695,13 +4966,21 @@ fn step_arsenal_frame(
             }
         }
     } else if qh_allowed && fade_hack_kind != 0 {
+        let specs: &[QuickhackSpec] = match fade_hack_kind {
+            2 => &VEH_HACKS,
+            3 => &CCTV_HACKS,
+            4 => &ATM_HACKS,
+            5 => &ALARM_HACKS,
+            _ => &PED_HACKS,
+        };
+        let hcount = specs.len().min(5);
         out.hack_kind = fade_hack_kind;
-        out.hack_selected = a.selected_hack.min(4);
-        let specs = if fade_hack_kind == 2 { &VEH_HACKS } else { &PED_HACKS };
-        for i in 0..5 {
+        out.hack_count = hcount as u8;
+        out.hack_selected = a.selected_hack.min(hcount.saturating_sub(1) as u8);
+        for (i, sp) in specs.iter().take(5).enumerate() {
             copy_cstr(
                 &mut out.hack_names[i],
-                if cfg.english { specs[i].name_en } else { specs[i].name_zh },
+                if cfg.english { sp.name_en } else { sp.name_zh },
             );
         }
     }
@@ -4840,10 +5119,37 @@ pub(crate) fn hud_notify_active() -> bool {
     HUD_NOTIFY_LIVE.load(Ordering::Acquire)
 }
 
+/// 供 v5_features 城市黑客与快传回执直接推送至 NEURAL OS HUD 横幅。
+pub(crate) fn push_hud_notice(text: &str, tone: u8, icon_id: u8) {
+    let (title_part, sub_part) = text
+        .split_once(" · ")
+        .unwrap_or((text, "NEURAL OS // 终端指令执行完毕"));
+    let (proto_tag, rgb, revoked) = match tone {
+        2 => ("CITY GRID // STATUS", [255, 190, 59], true),
+        3 => ("CITY GRID // REJECTED", [255, 66, 90], true),
+        _ => ("CITY GRID // EXECUTED", [66, 227, 255], false),
+    };
+    push_direct_event(AwakeningEvent {
+        proto_tag: proto_tag.into(),
+        title: title_part.trim().to_owned(),
+        sub: sub_part.trim().to_owned(),
+        rgb,
+        icon_id,
+        bus: 255,
+        revoked,
+    });
+}
+
+pub(crate) fn is_sonar_loot_active() -> bool {
+    let guard = SONAR_LOOT_AT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    guard.is_some_and(|t| t.elapsed() < crate::v5_features::LOOT_DISPLAY_DURATION)
+}
+
 pub(crate) fn trigger_sonar_pulse() -> bool {
     if !ACTIVE.load(Ordering::Acquire) {
         return false;
     }
+    *SONAR_LOOT_AT.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Instant::now());
     SONAR_ACTIVE.store(true, Ordering::Release);
     SONAR_SEQ.fetch_add(1, Ordering::AcqRel);
     signal_wake_event();
@@ -5036,7 +5342,20 @@ pub(crate) struct SnapshotBundle {
 
 pub(crate) fn latest_snapshot_bundle() -> Option<SnapshotBundle> {
     let state = SHARED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if !state.config.enabled || !state.focused || state.faulted {
+    if !state.focused || state.faulted {
+        return None;
+    }
+    if !state.config.enabled {
+        // 战术目镜总开关关闭时，若 AR 3D 路面导航箭头或实时 CCTV 监控画面激活，则以轻量通道仅绘制 AR / CCTV 图层
+        if crate::v5_features::needs_lightweight_overlay() {
+            let now = Instant::now();
+            return Some(SnapshotBundle {
+                config: state.config,
+                prev: None,
+                curr: (now, Box::new(RawSnapshot::default())),
+                native_dt_sec: 1.0 / 60.0,
+            });
+        }
         return None;
     }
     let (at, snap) = state.snapshot.as_ref()?;

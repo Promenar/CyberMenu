@@ -29,6 +29,8 @@ mod esp_protocols;
 #[cfg(mandy_v3)]
 mod esp_v1;
 #[cfg(mandy_v3)]
+mod v5_features;
+#[cfg(mandy_v3)]
 mod menu_d2d;
 #[cfg(mandy_v3)]
 mod menu_keys;

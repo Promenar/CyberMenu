@@ -6045,12 +6045,37 @@ mod tests {
             crate::overlay::render_frame_png(&f_c_native, &out_dir.join("d2d-anim-C-open45.png"), 0.45, false, None).unwrap();
             crate::overlay::render_frame_png(&f_c_native, &out_dir.join("d2d-anim-C-close45.png"), 0.45, true, None).unwrap();
 
-            // 战术目镜页 + Kiroshi 霓虹
+            // 战术目镜页 + Kiroshi 霓虹（展示城市设施黑客与筛选，并断言全部新旧行均为可交互启用态）
             click(&mut st, Target::Tab(VISOR));
             let mut f_c_kiroshi = render_at(&st, 1080).unwrap();
+            assert!(f_c_kiroshi.rows.iter().all(|r| r.enabled), "VISOR tab rows must all be enabled");
             f_c_kiroshi.menu_theme = crate::menu_d2d::THEME_VISOR;
             f_c_kiroshi.esp_theme = 2;
             crate::overlay::render_frame_png(&f_c_kiroshi, &out_dir.join("d2d-theme-C-kiroshi.png"), 1.0, false, None).unwrap();
+
+            // 载具 → AR 导航与寻路（展示 v5 Phase 1 AR 3D 路面导航箭头 & x3GPS，验证开启态开关渲染）
+            st.v3.prefs.ar_gps_chevrons = true;
+            click(&mut st, Target::Tab(VEHICLE));
+            click(&mut st, Target::Group(4));
+            let mut f_c_ar = render_at(&st, 1080).unwrap();
+            assert!(f_c_ar.rows.iter().all(|r| r.enabled), "AR GPS rows must be enabled");
+            assert_eq!(f_c_ar.controls.get(0), Some(&Control::Switch(true)));
+            assert_eq!(f_c_ar.controls.get(1), Some(&Control::Switch(false)));
+            f_c_ar.menu_theme = crate::menu_d2d::THEME_VISOR;
+            f_c_ar.esp_theme = 0;
+            crate::overlay::render_frame_png(&f_c_ar, &out_dir.join("d2d-theme-C-v5-ar-gps.png"), 1.0, false, Some(Target::Row(0))).unwrap();
+
+            // 世界 → 探索与门禁（展示全图自动开门与室内无限制奔跑，验证开启态开关渲染）
+            st.v3.prefs.open_all_doors = true;
+            click(&mut st, Target::Tab(WORLD));
+            click(&mut st, Target::Group(4));
+            let mut f_c_doors = render_at(&st, 1080).unwrap();
+            assert!(f_c_doors.rows.iter().all(|r| r.enabled), "World exploration rows must be enabled");
+            assert_eq!(f_c_doors.controls.get(0), Some(&Control::Switch(true)));
+            assert_eq!(f_c_doors.controls.get(1), Some(&Control::Switch(false)));
+            f_c_doors.menu_theme = crate::menu_d2d::THEME_VISOR;
+            f_c_doors.esp_theme = 0;
+            crate::overlay::render_frame_png(&f_c_doors, &out_dir.join("d2d-theme-C-v5-world-doors.png"), 1.0, false, Some(Target::Row(0))).unwrap();
 
             // 设置页 + 潜行信标（展示菜单视觉风格项）
             click(&mut st, Target::Tab(SETTINGS));

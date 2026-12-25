@@ -527,6 +527,13 @@ const AREAS: &[(Text, &[Group])] = &[
                         Entry::Esp(crate::esp_v1::EspOp::ParryMode),
                     )
                     .keywords("空手接白刃 近战 自动 闪避 格挡 反击 melee parry dodge counter reflex"),
+                    D::action(
+                        "open_carry",
+                        "和平持枪不报警",
+                        "Peaceful Open Carry",
+                        Entry::V5(crate::v5_features::V5Op::OpenCarry),
+                    )
+                    .keywords("和平 持枪 不报警 拔枪 恐慌 通缉 open carry weapon holster peaceful"),
                 ],
             ),
             (
@@ -835,6 +842,25 @@ const AREAS: &[(Text, &[Group])] = &[
                     D::trainer("invisible_vehicle"),
                 ],
             ),
+            (
+                ("AR 导航与寻路", "AR navigation and routing"),
+                &[
+                    D::action(
+                        "ar_gps_chevrons",
+                        "AR 3D 路面导航箭头",
+                        "AR 3D Roadway Chevrons",
+                        Entry::V5(crate::v5_features::V5Op::ArGps),
+                    )
+                    .keywords("AR 导航 路面 箭头 全息 路线 寻路 gps hud chevron nav"),
+                    D::action(
+                        "x3gps_smart",
+                        "x3GPS 智能逆行寻路",
+                        "x3GPS Smart Routing",
+                        Entry::V5(crate::v5_features::V5Op::X3Gps),
+                    )
+                    .keywords("x3gps 逆行 最短 路线 寻路 导航 smart gps routing shortcut"),
+                ],
+            ),
         ],
     ),
     (
@@ -1026,6 +1052,18 @@ const AREAS: &[(Text, &[Group])] = &[
                     ),
                 ],
             ),
+            (
+                ("安全屋与快速移动", "Safehouses and fast transit"),
+                &[
+                    D::action(
+                        "hotel_elevator_skip",
+                        "酒店大堂 ↔ 套房快传",
+                        "Hotel Lobby ↔ Suite Skip",
+                        Entry::V5(crate::v5_features::V5Op::HotelElevatorSkip),
+                    )
+                    .keywords("酒店 电梯 套房 701 大堂 安全屋 跳电梯 快传 hotel elevator suite safehouse"),
+                ],
+            ),
         ],
     ),
     (
@@ -1091,6 +1129,25 @@ const AREAS: &[(Text, &[Group])] = &[
                         Entry::PlayerAction(task_actions::Op::Explosion),
                     ),
                     D::trainer("nuke_waypoint"),
+                ],
+            ),
+            (
+                ("探索与门禁", "Exploration and access"),
+                &[
+                    D::action(
+                        "open_all_doors",
+                        "全图自动开门与解锁室内",
+                        "Open All Doors & Interiors",
+                        Entry::V5(crate::v5_features::V5Op::OpenAllDoors),
+                    )
+                    .keywords("开门 门锁 解锁 室内 建筑 探索 open all doors interior unlock"),
+                    D::action(
+                        "sprint_indoors",
+                        "室内无限制奔跑",
+                        "Sprint Indoors",
+                        Entry::V5(crate::v5_features::V5Op::SprintIndoors),
+                    )
+                    .keywords("室内 奔跑 冲刺 安全屋 限速 sprint indoors safehouse run"),
                 ],
             ),
         ],
@@ -1206,6 +1263,20 @@ const AREAS: &[(Text, &[Group])] = &[
                     )
                     .keywords("黑客 破解 赛博 接入仓 cyberdeck quickhack hack"),
                     D::action(
+                        "esp_city_hack",
+                        "城市设施黑客",
+                        "City Facility Hacks",
+                        Entry::V5(crate::v5_features::V5Op::CityHack),
+                    )
+                    .keywords("城市 设施 黑客 监控 摄像头 cctv atm 吐钞 警报 虹吸 钱包 patchbay city hack"),
+                    D::action(
+                        "esp_city_filter",
+                        "城市设施扫描筛选",
+                        "City Facility Filter",
+                        Entry::V5(crate::v5_features::V5Op::CityFilter),
+                    )
+                    .keywords("城市 设施 筛选 监控 警报 atm 虹吸 city filter cctv atm alarm"),
+                    D::action(
                         "esp_scanner",
                         "义眼扫描 · 主动热键",
                         "Optic Scan · Active Key",
@@ -1313,6 +1384,13 @@ const AREAS: &[(Text, &[Group])] = &[
                         Entry::Esp(crate::esp_v1::EspOp::SonarPulse),
                     )
                     .keywords("声呐 脉冲 扫描 波纹 sonar pulse ping"),
+                    D::action(
+                        "esp_sonar_loot",
+                        "声呐收集品与战利品高亮",
+                        "Sonar Loot & Collectibles",
+                        Entry::V5(crate::v5_features::V5Op::SonarLoot),
+                    )
+                    .keywords("声呐 收集品 战利品 珠宝 武器 弹药 拾取 高亮 sonar loot collectibles pickup"),
                 ],
             ),
             (
@@ -1591,7 +1669,7 @@ mod tests {
                 ],
                 &[],
                 &[
-                    "heal god stamina focus ragdoll esp_parry_mode",
+                    "heal god stamina focus ragdoll esp_parry_mode open_carry",
                     "stagger_proof never_drown fast_regen bulletproof fireproof explosion_proof no_fall_damage",
                     "cash bank",
                 ],
@@ -1608,6 +1686,7 @@ mod tests {
                     "lock_doors seatbelt auto_repair refuel infinite_fuel tracker auto_spawn_tracker",
                     "engine doors lights hazards sirens neon radio_next",
                     "always_clean make_filthy invisible_vehicle",
+                    "ar_gps_chevrons x3gps_smart",
                 ],
                 &[
                     "crew_mode crew_recruit_aim crew_recruit crew_auto_summon crew_roster crew_deploy crew_order crew_dismiss",
@@ -1623,19 +1702,21 @@ mod tests {
                 &[
                     "waypoint auto_waypoint objective nearest_road go_back save_position load_position reveal_map",
                     "noclip fly forward backward up",
+                    "hotel_elevator_skip",
                 ],
                 &[
                     "clock weather ocean slow_motion lightning",
                     "traffic pedestrians no_trains no_boats blackout",
                     "camera free_camera hide_hud night_vision thermal_vision screen_look_next",
                     "blast nuke_waypoint",
+                    "open_all_doors sprint_indoors",
                 ],
                 &["skip skip_mission auto_skip_fail timer skip_cutscenes"],
                 &["menu_theme remember language about", "", "ui_audit ui_inventory"],
                 &[
-                    "esp_toggle esp_scan_mode esp_cyberdeck esp_scanner esp_scanner_hold esp_focus_scale esp_veh_dwell esp_snap esp_anchor",
+                    "esp_toggle esp_scan_mode esp_cyberdeck esp_city_hack esp_city_filter esp_scanner esp_scanner_hold esp_focus_scale esp_veh_dwell esp_snap esp_anchor",
                     "esp_blackwall esp_blackwall_filter",
-                    "esp_npc_mode esp_veh_mode esp_corpses esp_cones esp_range esp_sonar",
+                    "esp_npc_mode esp_veh_mode esp_corpses esp_cones esp_range esp_sonar esp_sonar_loot",
                     "esp_theme esp_reticle_mode esp_reticle esp_opacity esp_sys_style esp_sys_core esp_hud_notify esp_cockpit esp_wings esp_world_bar esp_clear_toast",
                 ],
             ];

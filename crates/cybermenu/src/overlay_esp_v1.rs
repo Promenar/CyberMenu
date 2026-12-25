@@ -817,4 +817,204 @@ mod tests {
         let rc = unsafe { mandy_esp_hud_test_live_commit() };
         assert_eq!(rc, 0, "live UpdateLayeredWindowIndirect dirty subrect failed: rc={rc}");
     }
+
+    #[test]
+    fn direct2d_renders_v5_phase1_ar_gps_loot_city_and_cctv_pngs() {
+        let out_dir = std::env::temp_dir().join("cybermenu-v5-phase1-visual-check");
+        let _ = std::fs::create_dir_all(&out_dir);
+
+        // 1. 32:9 AR 3D 路面发光导航箭头 + 急弯悬空提示牌 + x3GPS + 声呐 5 类战利品 3D 信标 + 45 协议 NEURAL OS
+        let mut snap = esp_v1::demo_snapshot_for_visual_test();
+        let mut sel = esp_v1::AutoFocusSelector::default();
+        let cfg = esp_v1::EspConfig {
+            enabled: true,
+            theme: 0,
+            npc_esp_mode: esp_v1::ESP_FILTER_DOTS,
+            veh_esp_mode: esp_v1::ESP_FILTER_OFF,
+            ar_gps_enabled: true,
+            ..Default::default()
+        };
+        let mut f_ar = esp_v1::build_render_frame_with_police(
+            &snap,
+            cfg,
+            &mut sel,
+            Viewport { width: 5120, height: 1440, ..Default::default() },
+            1.15,
+            None,
+            -1.0,
+        );
+        f_ar.protocol_mask = (1u64 << crate::esp_protocols::PROTOCOL_COUNT) - 1;
+        f_ar.mod_rack_h = 110.0;
+        f_ar.mod_rack_alpha = 1.0;
+        f_ar.cockpit.anim = 1.0;
+        f_ar.cockpit.g_force = 0.36;
+        f_ar.v5.ar_active = 1;
+        f_ar.v5.ar_is_mission = 0;
+        f_ar.v5.x3gps_active = 1;
+        f_ar.v5.ar_chevron_count = 6;
+        f_ar.v5.ar_route_remaining_m = 428.0;
+        f_ar.v5.ar_turn_dir = 1;
+        f_ar.v5.ar_turn_sx = 0.44;
+        f_ar.v5.ar_turn_sy = 0.50;
+        f_ar.v5.ar_turn_dist = 42.0;
+        let chev_pts: [(f32, f32, f32, f32); 6] = [
+            (0.50, 0.80, 0.036, 0.96),
+            (0.495, 0.72, 0.029, 0.92),
+            (0.488, 0.65, 0.023, 0.84),
+            (0.478, 0.59, 0.018, 0.74),
+            (0.464, 0.54, 0.014, 0.62),
+            (0.446, 0.50, 0.011, 0.48),
+        ];
+        for (i, &(cx, cy, hw, al)) in chev_pts.iter().enumerate() {
+            f_ar.v5.chevrons[i] = crate::v5_features::ArChevron {
+                left_x: cx - hw,
+                left_y: cy + hw * 0.45,
+                tip_x: cx - hw * 0.12,
+                tip_y: cy - hw * 0.55,
+                right_x: cx + hw,
+                right_y: cy + hw * 0.45,
+                tail_x: cx,
+                tail_y: cy + hw * 0.14,
+                dist: 14.0 + i as f32 * 14.0,
+                alpha: al,
+            };
+        }
+        f_ar.v5_loot_alpha = 0.96;
+        f_ar.v5.loot_count = 5;
+        f_ar.v5.loot_total_nearby = 5;
+        let loot_demo: [(f32, f32, f32, u8, &str); 5] = [
+            (0.36, 0.56, 18.0, 1, "Vice City Relic"),
+            (0.41, 0.44, 29.0, 4, "Diamond Watch"),
+            (0.58, 0.54, 15.0, 0, "Compact Rifle"),
+            (0.63, 0.46, 34.0, 2, "Medkit"),
+            (0.55, 0.41, 41.0, 3, "Encrypted Note"),
+        ];
+        for (i, &(sx, sy, dist, cat, name)) in loot_demo.iter().enumerate() {
+            let mut lb = crate::v5_features::LootBeacon {
+                sx,
+                sy,
+                dist,
+                category: cat,
+                on_screen: 1,
+                pad: [0; 2],
+                handle: 0x0008_0001 + i as u32,
+                name: [0; 40],
+            };
+            esp_v1::copy_cstr(&mut lb.name, name);
+            f_ar.v5.loot[i] = lb;
+        }
+        let p_ar = out_dir.join("v5_phase1_32_9_ar_gps_sonar_loot.png");
+        let c_ar = CString::new(p_ar.to_string_lossy().as_bytes()).unwrap();
+        assert_eq!(unsafe { mandy_esp_hud_render_png(&raw const f_ar, c_ar.as_ptr()) }, 0);
+        assert!(std::fs::metadata(&p_ar).unwrap().len() > 25_000);
+
+        // 验证 AR 箭头 + 声呐战利品局部脏矩形刷新至空帧时零残影
+        let mut f_empty = esp_v1::RenderFrame {
+            width: 5120,
+            height: 1440,
+            safe_left: f_ar.safe_left,
+            safe_width: f_ar.safe_width,
+            layer_flags: 0,
+            reticle_style: esp_v1::RETICLE_OFF,
+            ..Default::default()
+        };
+        f_empty.arsenal.reticle_mode = esp_v1::RETICLE_MODE_OFF;
+        assert_eq!(
+            unsafe {
+                mandy_esp_hud_test_layered(
+                    &raw const f_ar,
+                    &raw const f_empty,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                )
+            },
+            0,
+            "v5 AR GPS + Loot dirty rect left ghost pixels!"
+        );
+
+        // 2. 16:9 Patchbay 城市设施黑客（ATM 聚焦档案卡 + 2 行精简黑客面板 + 35m 广域干扰倒计时 + 吐钞入账通知）
+        snap.player_in_vehicle = 0;
+        let mut atm = esp_v1::RawTarget {
+            model_hash: 0x849CBA833C6842C1,
+            handle: 0x0008_04A2,
+            kind: esp_v1::KIND_ATM,
+            flags: esp_v1::FLAG_ON_SCREEN,
+            hp_pct: 100,
+            extra_flags: esp_v1::EXTRA_ACTIVE_ONLY,
+            rel_to_player: 255,
+            seat_count: 2,
+            rel_x: 2.1,
+            rel_y: 8.4,
+            rel_z: 0.1,
+            dist: 8.7,
+            screen_x: 0.49,
+            screen_y: 0.50,
+            screen_top: 0.40,
+            screen_bottom: 0.60,
+            ..Default::default()
+        };
+        esp_v1::copy_cstr(&mut atm.label_primary, "ATM-04A2");
+        esp_v1::copy_cstr(&mut atm.label_secondary, "FLEECA ATM");
+        snap.targets[0] = atm;
+        snap.count = 1;
+        snap.ray_visible_handle = atm.handle;
+        let mut f_atm = esp_v1::build_render_frame_full(
+            &snap,
+            esp_v1::EspConfig {
+                enabled: true,
+                theme: 2,
+                anchor: esp_v1::ANCHOR_TARGET,
+                scan_mode: esp_v1::SCAN_MODE_PASSIVE,
+                city_hack_enabled: true,
+                ..Default::default()
+            },
+            &mut sel,
+            Viewport { width: 1920, height: 1080, ..Default::default() },
+            2.10,
+            None,
+            -1.0,
+            false,
+        );
+        f_atm.arsenal.cyberdeck_enabled = 1;
+        f_atm.arsenal.hack_kind = 4;
+        f_atm.arsenal.hack_count = 2;
+        f_atm.arsenal.hack_selected = 0;
+        esp_v1::copy_cstr(&mut f_atm.arsenal.hack_names[0], "远程吐钞入账");
+        esp_v1::copy_cstr(&mut f_atm.arsenal.hack_names[1], "过载警报牵制");
+        f_atm.v5.jam_active = 1;
+        f_atm.v5.jam_remaining_sec = 24.5;
+        f_atm.awakening.active = 1;
+        f_atm.awakening.icon_id = crate::esp_protocols::ICON_SYS_HACK;
+        f_atm.awakening.rgb = [66, 227, 255];
+        f_atm.awakening.age = 0.65;
+        f_atm.awakening.duration = 3.9;
+        esp_v1::copy_cstr(&mut f_atm.awakening.proto_tag, "CITY GRID // EXECUTED");
+        esp_v1::copy_cstr(&mut f_atm.awakening.title, "ATM 吐钞脚本执行完毕 · 已入账 $2,480");
+        esp_v1::copy_cstr(&mut f_atm.awakening.sub, "现金已直入随身钱包 · 该终端进入 30s 风控冷却");
+        let p_atm = out_dir.join("v5_phase1_16_9_city_atm_hack.png");
+        let c_atm = CString::new(p_atm.to_string_lossy().as_bytes()).unwrap();
+        assert_eq!(unsafe { mandy_esp_hud_render_png(&raw const f_atm, c_atm.as_ptr()) }, 0);
+        assert!(std::fs::metadata(&p_atm).unwrap().len() > 20_000);
+
+        // 3. 16:9 实时 CCTV 监控镜头劫持取景器（Standalone 模式）
+        let mut f_cctv = esp_v1::RenderFrame {
+            width: 1920,
+            height: 1080,
+            safe_left: 0.0,
+            safe_width: 1920.0,
+            opacity: 0.96,
+            anim_time_sec: 1.05,
+            v5_standalone_only: 1,
+            ..Default::default()
+        };
+        f_cctv.v5.cctv_active = 1;
+        f_cctv.v5.cctv_fov = 42.0;
+        f_cctv.v5.cctv_yaw_deg = 148.0;
+        f_cctv.v5.cctv_pitch_deg = -14.0;
+        esp_v1::copy_cstr(&mut f_cctv.v5.cctv_tag, "CAM-02F1");
+        let p_cctv = out_dir.join("v5_phase1_16_9_cctv_live_feed.png");
+        let c_cctv = CString::new(p_cctv.to_string_lossy().as_bytes()).unwrap();
+        assert_eq!(unsafe { mandy_esp_hud_render_png(&raw const f_cctv, c_cctv.as_ptr()) }, 0);
+        assert!(std::fs::metadata(&p_cctv).unwrap().len() > 10_000);
+    }
 }

@@ -33,7 +33,7 @@
 //! located in the Xbox image; the code here is our own.
 
 #[cfg(mandy_v3)]
-#[path = "../../../mandymenu/src/spawn_v3.rs"]
+#[path = "../../../cybermenu/src/spawn_v3.rs"]
 mod v3;
 
 use std::ffi::c_void;
@@ -480,6 +480,8 @@ pub fn tick() {
         return;
     }
     state.last = Instant::now();
+    #[cfg(mandy_v3)]
+    v3::npc::report_fault_guard();
     // Key edges: Delete choose, PageUp up, PageDown down, F5 menu, Insert back,
     // Home, End.
     let focused = super::gameinput::window_focused();
@@ -569,6 +571,7 @@ pub fn tick() {
         chosen
     };
 
+    let mut legacy_note_fresh = chosen.is_some();
     match chosen {
         Some(Choice::Spawn(model)) if matches!(state.phase, Phase::Idle) => {
             let name = state.models[model].clone();
@@ -677,12 +680,16 @@ pub fn tick() {
             }
             state.note = format!("SPAWNED {}", state.models[model]);
             state.phase = Phase::Idle;
+            legacy_note_fresh = true;
         }
     }
 
     // The box is available with either the menu or diagnostics feature.
     #[cfg(mandy_v3)]
-    crate::overlay::publish(v3::render(&state));
+    {
+        v3::mirror_legacy_note(&mut state, legacy_note_fresh);
+        crate::overlay::publish(v3::render(&state));
+    }
     #[cfg(all(not(mandy_v3), any(feature = "diagnostics", feature = "menu")))]
     victory_gpu::panel_menu(state.open.then(|| {
         let lists = Lists { models: &state.models, items: &state.items, item_pages: &state.item_pages, places: &state.places, categories: &state.categories, outfits: &state.outfits };
@@ -1182,12 +1189,17 @@ unsafe fn take_over(base: usize, other: usize) -> bool {
                 }
                 let was = *((base + PLAYER_PED) as *const usize);
                 let (here, there) = (position(was), position(other));
+                #[cfg(mandy_v3)]
+                tracing::info!("mandymenu: NPC control requested");
                 let became = with_script_lock(base, || {
                     std::mem::transmute::<usize, unsafe extern "system" fn(usize, usize, u8, u8, u8) -> u8>(base + PLAYER_BECOMES)(info, other, 0, 0, 0)
                 });
+                let swapped = became != 0 && *((base + PLAYER_PED) as *const usize) == other;
+                #[cfg(mandy_v3)]
+                tracing::info!(accepted = became != 0, swapped, "mandymenu: NPC control returned");
                 // The two change places: the player stays where it stood, as
                 // the other ped, and the body it left stands where that was.
-                if became != 0 && *((base + PLAYER_PED) as *const usize) == other {
+                if swapped {
                     put(base, other, [here[0], here[1], here[2] + 0.3], Some(heading_of(was)));
                     put(base, was, [there[0], there[1], there[2] + 0.3], None);
                 }
@@ -2030,6 +2042,18 @@ type Make = unsafe extern "system" fn(usize, usize, usize, usize, u16, usize) ->
 /// `base` is the checked title image, and this is the menu's tick (no script current).
 #[cfg(windows)]
 unsafe fn make_at(base: usize, value: u32, rows: Option<[[f32; 3]; 3]>, at: [f32; 3], look: Option<(u64, u32)>) -> Result<u32, String> {
+    unsafe { make_at_with_completion(base, value, rows, at, look, None) }
+}
+
+#[cfg(windows)]
+unsafe fn make_at_with_completion(
+    base: usize,
+    value: u32,
+    rows: Option<[[f32; 3]; 3]>,
+    at: [f32; 3],
+    look: Option<(u64, u32)>,
+    completion: Option<&[u64; 4]>,
+) -> Result<u32, String> {
     unsafe {
         let mut room = Descriptor([0; 0x200]);
         let d = room.0.as_mut_ptr() as usize;
@@ -2052,8 +2076,9 @@ unsafe fn make_at(base: usize, value: u32, rows: Option<[[f32; 3]; 3]>, at: [f32
         *((d + 0x64) as *mut u8) = 0; // no script
         *((d + 0x6D) as *mut u8) = 1;
         let none = [0u64; 4];
-        let none = none.as_ptr() as usize;
-        let handle = with_script_lock(base, || std::mem::transmute::<usize, Make>(base + PED_MAKE)(none, none, none, d, 1, none));
+        let finished = completion.unwrap_or(&none).as_ptr() as usize;
+        let empty = none.as_ptr() as usize;
+        let handle = with_script_lock(base, || std::mem::transmute::<usize, Make>(base + PED_MAKE)(finished, empty, empty, d, 1, empty));
         if handle == u32::MAX { Err("THE GAME WOULD NOT MAKE IT".to_owned()) } else { Ok(handle) }
     }
 }
@@ -2639,7 +2664,11 @@ unsafe fn hook_scripts(base: usize) -> bool {
             }
         }
         #[cfg(mandy_v3)]
-        v3::task_actions::install_checkpoint_hook(base);
+        {
+            v3::task_actions::install_checkpoint_hook(base);
+            v3::task_actions::install_mission_timer_hook(base);
+            v3::npc::install_fault_guard(base);
+        }
         true
     }
 }
@@ -2771,7 +2800,8 @@ extern "system" fn in_script(call: *mut NativeCall) {
         // V3 独立排队，旧克隆工作沿用原来的节流。
         #[cfg(mandy_v3)]
         if (v3::gameplay::SCRIPT_PENDING.load(Ordering::Relaxed) || v3::catalog::pending()
-            || v3::npc::PENDING.load(Ordering::Relaxed) || v3::police::pending() || v3::task_actions::pending())
+            || v3::npc::PENDING.load(Ordering::Relaxed) || v3::police::pending()
+            || v3::task_actions::pending() || crate::esp_v1::pending())
             && (*call).count >= 0
         {
             v34_script_work();
@@ -2802,6 +2832,7 @@ fn v34_script_work() {
         if v3::catalog::pending() { v3::catalog::script_tick(base); }
         if v3::police::pending() { v3::police::script_tick(base); }
         if v3::task_actions::pending() { v3::task_actions::script_tick(base); }
+        if crate::esp_v1::pending() { crate::esp_v1::script_tick(base); }
     }
 }
 

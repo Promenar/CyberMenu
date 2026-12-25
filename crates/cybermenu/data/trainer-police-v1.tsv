@@ -1,0 +1,73 @@
+player	no_fall_damage	t	防坠落伤害	No fall damage	单独防止坠落造成伤害。	Falls do not hurt you.
+player	fast_regen	t	加快生命恢复	Fast health regen	提高当前角色自然恢复生命的速度。	Health comes back eight times as fast.
+player	bulletproof	t	防弹	Bulletproof	免受游戏内子弹伤害。	Bullets do not hurt you.
+player	fireproof	t	防火	Fireproof	免受游戏内火焰伤害。	Fire does not hurt you.
+player	explosion_proof	t	防爆炸伤害	Explosion-proof	免受游戏内爆炸伤害。	Explosions do not hurt you.
+player	stagger_proof	t	防受击硬直	Stagger-proof	抵抗击打和撞击带来的硬直。	Hits and bumps do not stagger you.
+player	never_drown	t	水下不溺水	Never drown	关闭当前角色的溺水判定。	You can stay under water.
+player	super_strength	t	近战击飞	Super strength	近战命中时击飞游戏角色。	Melee hits throw the person you hit.
+teleport	fly	t	自由飞行	Fly	解除步行角色的重力，使用方向键位和升降键移动。	No gravity on foot: move along the camera with W A S D or the left stick, Space / Ctrl or the triggers for up and down, Shift for faster.
+items	one_hit_kill	t	一击重伤	One-hit kill	大幅提高伤害，优先于三倍伤害。	Your hits do a hundred times the damage.
+items	more_damage	t	三倍伤害	More damage	将当前角色造成的伤害提高到三倍。	Your hits do three times the damage (One-hit kill wins when both are on).
+items	fire_ammo	t	燃烧弹	Fire ammo	使游戏内弹药附带燃烧效果。	Your bullets set things on fire.
+items	explosive_ammo	t	爆炸弹	Explosive ammo	使游戏内弹药附带爆炸效果。	Your bullets explode.
+items	no_weapon_wear	t	保持武器洁净	Weapons stay clean	防止武器累积烟灰、污垢和锈迹。	Your weapons never pick up soot, dirt or rust.
+items	clean_weapon	a	清洁手持武器	Clean weapon	清除当前武器上的烟灰、污垢和锈迹。	Takes the soot, dirt and rust off the weapon you hold.
+loadouts	give_weapons_swat	a	特警装备包	Give weapons: SWAT	发放游戏原生特警装备包，可能替换已携带装备。	The title's SWAT set. A set replaces what you carry, and arrives after a few seconds.
+loadouts	give_weapons_police	a	警员装备包	Give weapons: police	发放游戏原生警员装备包，可能替换已携带装备。	A police officer's set. A set replaces what you carry, and arrives after a few seconds.
+vehicles	flip	a	扶正当前载具	Flip upright	扶正当前驾驶的地面载具。	Puts the vehicle you are in back on its wheels.
+vehicles	boost	a	瞬间向前加速	Boost forward	一次性提高当前载具的向前速度。	Pushes the vehicle you are in forward fast.
+vehicles	stop_vehicle	a	让载具急停	Stop the vehicle	立即降低当前载具的行驶速度。	Stops your vehicle dead.
+vehicles	refuel	a	加满燃油	Refuel	将当前载具的燃油一次补满。	Fills the tank of the vehicle you are in.
+vehicles	make_filthy	a	弄脏载具	Make vehicle filthy	在当前载具附加污垢、泥渍和湿润效果。	Dirt, mud and wet all over the vehicle you are in.
+vehicles	auto_repair	t	自动维修载具	Auto-repair vehicle	周期修复当前载具。	The vehicle you are in is repaired every two seconds.
+vehicles	always_clean	t	保持载具洁净	Always clean vehicle	持续清除当前载具上的污迹。	The vehicle you are in stays clean.
+vehicles	infinite_fuel	t	无限燃油	Infinite fuel	持续补充当前载具燃油。	The tank of the vehicle you are in stays full.
+vehicles	engine	a	发动机开关	Engine on / off	关闭当前载具的发动机或重新启用。	Turns your vehicle's engine off or back on.
+vehicles	lights	a	设置车灯	Lights	按顺序切换车辆灯光状态。	Steps your vehicle's lights: the title's own, on, off.
+vehicles	doors	a	打开／关闭所有车门	Doors open / shut	操作当前载具的车门开合。	Opens every door of your vehicle, or shuts them.
+vehicles	hazards	a	双闪灯	Hazard lights	切换当前载具的双向警示灯。	Both indicators on, or off.
+vehicles	sirens	a	警笛	Sirens	切换支持警笛的当前载具。	Turns an emergency vehicle's sirens on or off.
+vehicles	neon	t	底盘霓虹灯	Neon underglow	让当前载具显示底盘灯效。	Neon under your vehicle, on all four sides.
+vehicles	invisible_vehicle	t	隐藏载具外观	Invisible vehicle	开启后隐藏当前载具模型。	Your vehicle can't be seen. Shown again when you turn it off.
+vehicles	seatbelt	t	系安全带	Seatbelt	减少碰撞时被甩出车辆的情况。	You don't fly through the windscreen in a crash.
+vehicles	radio_next	a	电台下一首	Radio: next track	跳过当前电台正在播放的歌曲。	Skips to the next track on the station playing.
+police	max_wanted	a	最高通缉等级	Max wanted level	将当前角色设为游戏的最高通缉等级。	The highest wanted level.
+police	police_ignore	t	警察忽略玩家	Police ignore me	抑制警方对当前角色的通缉行动。	The police overlook what you do.
+police	everyone_ignores	t	所有人忽略玩家	Everyone ignores me	让游戏内的平民和警员忽略当前角色。	People and police take no notice of you.
+police	no_random_police	t	停止随机巡警	No random police	关闭游戏中的随机巡警生成。	No police on patrol appear.
+police	suspect_up	a	增加嫌疑等级	Suspect stars +1	提高警方对该角色的嫌疑评级。	One more suspect star (the law's standing; after six, back to none).
+police	suspect_down	a	降低嫌疑等级	Suspect stars -1	降低警方对该角色的嫌疑评级。	One suspect star fewer.
+police	lock_suspect_stars	t	锁定嫌疑等级	Lock suspect stars	维持当前警方嫌疑评级。	Holds your suspect stars where they are when you turn it on.
+world	freeze_time	t	冻结昼夜时钟	Freeze time of day	暂停世界的昼夜时钟，关闭后继续走时。	The clock stops.
+weather	weather_prev	a	上一种天气	Previous weather	按游戏天气顺序向前一个选项切换。	Steps back through the weathers.
+weather	no_rain	t	持续防雨	No rain	维持无雨天气。	A clear sky, kept.
+world	lightning	a	触发闪电	Lightning flash	在当前游戏场景触发一次闪电。	A flash of lightning, now.
+world	waves_next	a	切换海浪等级	Ocean waves	在原版、平静、微浪、大浪、风暴与飓风海浪间循环。	Steps the sea: the weather's own, glassy calm, gentle, rough, storm, hurricane.
+world	flood_next	a	调整水位	Flood	按 0、2、5、10、25 米循环调整全局水位。	Raises all water: 0, 2, 5, 10, 25 m, then back to normal.
+world	slow_motion	t	慢动作	Slow motion	将游戏时间流速降为约 0.4 倍。	The game runs at 40% speed.
+world	blackout	t	关闭远景灯光	Blackout	关闭或恢复远处建筑和车辆灯光。	Distant city and vehicle lights off.
+world	no_trains	t	停止随机火车	No trains	停止生成随机火车。	No trains run.
+world	no_boats	t	停止随机船只	No boats	停止生成随机船只。	No random boats appear.
+world	nuke_waypoint	a	地图标记爆炸	Nuke the waypoint	在距离符合条件的地图标记处触发游戏内爆炸。	A ring of big explosions at the map waypoint (it must be at least 150 m away).
+teleport	objective	a	传送至任务导航终点	To mission objective	将角色或符合条件的载具传送到当前任务导航的终点。	Teleports you to the end of the mission's GPS route.
+teleport	nearest_road	a	传送至最近道路	Nearest road	将角色或符合条件的载具传送到附近道路点。	Teleports you to the nearest road (within 300 m).
+teleport	go_back	a	撤回最近一次传送	Go back	返回上一处记录的传送起点。	Back to where the last teleport took you from.
+teleport	reveal_map	a	揭开地图迷雾	Reveal map	四秒内再次触发才执行，地图揭开后无法撤销。	Clears the fog from the whole map. Press twice: it can't be undone, and takes a few seconds.
+characters	jason_profile	a	杰森的犯罪倾向档	Jason's criminal profile	循环切换杰森的犯罪倾向，会改变存档状态。	Steps Jason's profile: the title's own, Psycho, Violent, Hardened, Professional, and holds it. Changes your save: back it up first.
+characters	lucia_profile	a	露西亚的犯罪倾向档	Lucia's criminal profile	循环切换露西亚的犯罪倾向，会改变存档状态。	Steps Lucia's profile: the title's own, Psycho, Violent, Hardened, Professional, and holds it. Changes your save: back it up first.
+characters	wet_all	a	全身湿润	Wet: everything	让当前角色的皮肤、头发和衣物变湿。	Soaks skin, hair and clothes.
+characters	wet_skin	a	仅皮肤湿润	Wet: skin	只给当前角色的皮肤施加湿润效果。	Wet skin only.
+characters	wet_hair	a	仅头发湿润	Wet: hair	只给当前角色的头发施加湿润效果。	Wet hair only.
+characters	wet_clothes	a	仅衣物湿润	Wet: clothes	只给当前角色的衣物施加湿润效果。	Wet clothes only.
+characters	dry_off	a	擦干身体	Dry off	移除当前角色身上的湿润效果。	Dries you off.
+characters	hide_me	t	对 NPC 隐藏角色	Hide me	让游戏内 NPC 难以发现当前角色。	Others don't see you, as when the title hides the player.
+world	free_camera	t	自由摄影机	Free camera	移动镜头，当前角色留在原地。	A camera you fly around with W A S D or the left stick (Space / Ctrl or the triggers: up and down); you stay where you are.
+world	hide_hud	t	隐藏游戏 HUD	Hide HUD	隐藏游戏本身的界面元素。	No HUD, as in photo mode.
+world	night_vision	t	夜视	Night vision	启用游戏的夜视画面。	The night-vision goggles' look.
+world	thermal_vision	t	热成像	Thermal vision	启用游戏的热成像画面。	The thermal camera look.
+characters	see_through	t	角色半透明	See-through me	以半透明方式绘制当前角色。	Your character is drawn half transparent.
+world	screen_look_next	a	切换画面滤镜	Screen look	循环切换游戏原生滤镜，再返回原版画面。	Steps through the title's screen looks (black and white, old film, noir, vivid and more), then back to none.
+player	skip_cutscenes	t	自动跳过过场	Skip cutscenes	尝试跳过支持跳过的剧情过场。	Skips every cutscene as it starts.
+player	auto_skip_fail	t	失败后自动跳过检查点	Auto-skip on fail	死亡或被捕后尝试触发游戏自带的跳过选项。	After you die or are arrested in a mission, takes the skip to the checkpoint.
+vehicles	auto_spawn_tracker	t	刷车后自动移除追踪器	Remove trackers from spawned vehicles	只对菜单新生成的载具自动移除追踪器。路上原有的车可选用单次移除。	Automatically remove trackers from newly spawned vehicles. Use the one-shot action for an existing vehicle.

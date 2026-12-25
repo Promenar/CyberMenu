@@ -1,110 +1,69 @@
-# PoliceMenu
+# CyberMenu
 
-简体中文 · [English](README.md)
+[English](README.md) · 简体中文
 
-PoliceMenu 是通过 **Darner** 运行的 GTA VI Xbox Series **1.0.2.1** 的 Windows x64 单机工具菜单。这个修改版加入了中英文界面、可搜索的载具和物品目录、逐项快捷键、角色工具和带车传送。本快照在基于 [Darner v2026.12.12.03](https://git.gtahub.st/TrustNo1/Darner/releases/tag/v2026.12.12.03) 且使用原生 DLL 模组加载器的构建中测试。
+**CyberMenu** 是面向运行在 **Darner**（兼容 Classic 与 Native 双引擎）上的 GTA VI Xbox Series **1.0.2.1** 单机增强菜单与科幻战术目镜 HUD（`CyberMenu.dll`）。
 
-![中文载具目录，显示分类筛选、搜索和车型详情](docs/screenshots/vehicles-zh.png)
+项目脱胎于 VIctory 早期 MandyMenu 基座，现已全面演进为原生 **Direct2D + DirectWrite + WIC** 透明分层渲染架构，提供三套可实时切换的视觉主题与 120Hz 专属呼出/退出动效、独立 240Hz **单兵科幻战术目镜（NEURAL OS / ESP v3.7）**、完整中英双语检索与快捷键系统、左侧停靠衣柜与 36 通道体型编辑及右侧 360° 机位快捷栏。
 
-## 安装与启动
+![CyberMenu 战术目镜 HUD 风格](docs/screenshots/cybermenu-theme-C-visor.png)
 
-| 步骤 | 操作 |
+## 核心特性
+
+- **原生 1:1 Direct2D 渲染与零延迟交互**：DirectWrite 清晰字形渲染，原生自适应 4K 200% DPI 与 32:9 超宽屏；UI 线程独立即时 Hover 预亮不抢键盘焦点，关闭菜单当帧即刻归还游戏键鼠，零关闭粘滞。
+- **三套独立视觉主题与专属 120Hz 呼出/退出动效**（`Home` → 设置与归档 → 菜单 → 菜单视觉风格）：
+  - **风格 C · 战术目镜 HUD（NEURAL OS，默认）**：14px 切角主框、四角外置光学 L 角框、28px 战术网格、5 维总线状态条，自动实时联动战术目镜 4 档子主题（本体融合 / 动能青 / Kiroshi 霓虹 / 潜行信标）；呼出为光学角框向内锁定 + 全息扫描线展开，退出为向中心激光束收束。
+  - **风格 B · 游戏原版融合（Vice Native）**：2px 纯黑哑光卡片、顶部 2.5px Vice 日落渐变光梁、Rockstar 经典白底黑字反色选中行与主机键帽；呼出/退出为干脆快门展开与日落光梁居中双向射出。
+  - **风格 A · 曜石玻璃（Obsidian Glass）**：12px 圆角深色毛玻璃、冰青高光与柔和缩放上浮淡入/淡出。
+- **单兵科幻战术目镜 HUD（ESP v3.7）**：纯 Win32 240Hz Per-Monitor V2 独立渲染线程，支持 3D 碰撞模型精准射线扫描（未开 ESP 严禁穿墙）、主/被动义眼扫描（自带游戏原生专注与可调时缓倍率）、赛博接入仓 Quickhacks 零点击黑客、3D 黑墙协议、交战前执法/帮派/安保势力识别、原厂本地化车型档案、自适应双翼警情红蓝爆闪、驾驶舱仪表盘与 NEURAL OS 主角系统中枢。
+- **全套角色、外观、载具、物品与世界工具**：327 款载具与枪械双语检索目录、左侧停靠衣柜（左右键 360° 拖拽 + 滚轮缩放 + 右侧 8 键机位快捷栏）、独立 36 通道连续体型校准、主角模型替换联动、警援调度与实时警情、NPC 克隆/附身/收藏、地图标记传送、自动寻路驾驶及逐项自定义快捷键。
+
+### 主题与界面预览
+
+| 主题 / 视图 | 预览图 |
 | --- | --- |
-| 1. 准备 | 使用 Windows x64、通过 `rustup` 安装 Rust，并安装 Visual Studio Build Tools 的 **使用 C++ 的桌面开发**工作负载和 Windows SDK。准备可运行的 Darner 和自己的匹配版 Xbox 游戏文件。 |
-| 2. 构建 | 克隆仓库后，在项目根目录运行下方构建命令。仓库的工具链版本和锁文件与本次构建验证一致。 |
-| 3. 安装 | 关闭 Darner。在 `darner.exe` 旁创建 `mods`，将 `target\x86_64-pc-windows-msvc\release\xinput1_4.dll` 复制为 `mods\MandyMenu.dll`。更新时先备份旧 DLL。 |
-| 4. 启动 | 用下方 PowerShell 命令启用玩法功能组并运行。先填写 Darner 目录和 `game_scarlett_master.exe` 的路径。 |
-| 5. 打开菜单 | 进入可操作场景后按 **F4**。菜单顶部的语言按钮可切换简体中文和英文。 |
-| 6. 核对加载 | 在 Darner 启动日志中查看 `Mod MandyMenu loaded`。使用独立模组目录的 Darner 打包版本按其说明选择目录和启用选项。 |
-| 7. 更新或移除 | 关闭 Darner 后替换或移除 `mods\MandyMenu.dll`。单次禁用可在本次启动环境设置 `VICTORY_SPAWN=0`。 |
+| 风格 C · 战术目镜 HUD（NEURAL OS） | [查看截图](docs/screenshots/cybermenu-theme-C-visor.png) |
+| 风格 B · 游戏原版融合（Vice Native） | [查看截图](docs/screenshots/cybermenu-theme-B-vice.png) |
+| 风格 A · 曜石玻璃（Obsidian Glass） | [查看截图](docs/screenshots/cybermenu-theme-A-obsidian.png) |
+| 左侧停靠衣柜（Vice Native） | [查看截图](docs/screenshots/cybermenu-wardrobe.png) |
+| 左侧停靠体型校准（NEURAL OS） | [查看截图](docs/screenshots/cybermenu-body-sliders.png) |
+
+## 编译与安装
+
+### 环境要求
+- Windows x64、Rust（`rustup`，版本固定于 `rust-toolchain.toml`）、Visual Studio Build Tools（勾选 **使用 C++ 的桌面开发** 与 Windows SDK）。
+- 兼容的 **Darner**（Classic 或 Native 引擎）及自备支持的 Xbox Series **1.0.2.1** 游戏文件。
+
+### 从源码编译
 
 ```powershell
-git clone https://github.com/Promenar/MandyMenu.git
-Set-Location MandyMenu
-cargo build --locked --release -p mandymenu --target x86_64-pc-windows-msvc
+git clone https://github.com/Promenar/CyberMenu.git
+Set-Location CyberMenu
+cargo test --lib -p cybermenu -- --test-threads=1
+cargo build --release -p cybermenu
 ```
 
-```powershell
-$darnerDir = 'C:\Path\To\Darner'
-$gameExe = 'C:\Path\To\game_scarlett_master.exe'
-$modsDir = Join-Path $darnerDir 'mods'
-New-Item -ItemType Directory -Path $modsDir -Force | Out-Null
-Copy-Item -LiteralPath 'target\x86_64-pc-windows-msvc\release\xinput1_4.dll' `
-    -Destination (Join-Path $modsDir 'MandyMenu.dll')
+### 安装到 Darner
 
-$env:DARNER_MODS = '1'
-$env:DARNER_NO_MODS = '0'
-$env:VICTORY_SPAWN = '1'
-$featureGroups = @(
-    'AMMO_C5', 'RAGDOLL_C6', 'VEHICLE_C7', 'BODY_C8', 'TRAVEL_C9',
-    'RESOURCES', 'BUCKME', 'VEHICLE_COMPLETE', 'DRIVING'
-)
-foreach ($group in $featureGroups) {
-    [Environment]::SetEnvironmentVariable("MANDYMENU_$group", '1', 'Process')
-}
-& (Join-Path $darnerDir 'darner.exe') run $gameExe --execute
-```
+1. 完全关闭 Darner 进程。
+2. 在 `darner.exe` 同级（Native 模式下为 `native\darner.exe` 上一级宿主根目录）创建 `mods` 目录。
+3. 将 `target\release\cybermenu.dll` 复制为 `mods\CyberMenu.dll`（若同目录存在旧版 `MandyMenu.dll`，请先移除以避免重复加载）。
+4. 在启动环境中设置 `DARNER_NO_MODS=0` 与 `VICTORY_SPAWN=1`，进入可游玩场景后按 **Home** 打开或关闭 CyberMenu。
 
-## 操作与设置
+## 常用操作与数据目录
 
-| 按键或路径 | 用途 |
+| 操作 / 路径 | 说明 |
 | --- | --- |
-| **F4** | 打开或关闭 PoliceMenu。 |
-| **Q / E**、**↑ / ↓**、**← / →** | 切换页签、选择条目和调节数值。 |
-| **Enter**、**Esc**、鼠标 | 执行或进入选中项、返回或关闭，以及点击和滚轮浏览。 |
-| **K** | 在当前条目就地录入或清除快捷键。支持普通单键和现有组合键。点击按键框可录入方向键、Enter、Esc 或 Tab。具体车型、物品和收藏外观可分别绑定。 |
-| **F3** | 键位空闲时默认绑定自动驾驶。宿主已占用 F3 时，可在载具页用 **K** 改键。 |
-| **F2**、**F11**、**F12** | 可按宿主键位选择绑定。本地测试分别用于治疗和修车、穿墙、地图标记传送。 |
-| **Windows 文档 → `MandyMenu`** | 默认数据目录。`VICTORY_SPAWN_DATA` 可指定其它目录。`menu-v3.txt` 保存偏好，`menu-hotkeys-v2.txt` 保存绑定，首次读取时兼容原 `menu-hotkeys-v1.txt`，`mandymenu.log` 记录启动和执行结果。 |
-| `previews/` | 数据目录下的可选缩略图缓存。目录可用文本和元数据浏览，缺图时显示占位。 |
-
-## 已在游戏中验证
-
-以下是各轮测试中已观察到的结果。后续改动和补测范围见下一节。
-
-| 功能 | 已观察到的结果 |
-| --- | --- |
-| 菜单、治疗与通缉操作 | 菜单可导航，治疗和清除通缉生效。切换到 NPC 后也能通过一键治疗恢复生命。 |
-| 弹药操作 | 已持有武器一键补弹、无限备弹实测通过。 |
-| 随身现金与维修 | 测试场景中可增加随身现金和维修载具。现金可用额度受游戏与角色状态影响。 |
-| 基础载具无敌 | 受击时引擎保持耐久。测试版仍可能脱落外饰件。 |
-| 无限氮气与自动驾驶 | 已安装氮气的载具能补充氮气。自动驾驶可以沿地图标记行驶，后续实测确认可交还手动。新标记的一次启动仍需复测。 |
-| NPC 选择与收藏 | 光标选人、克隆附近角色和生成收藏模型已观察到成功。完整外观恢复和控制最近生成角色需单独验收。 |
-| 呼叫警援 | 实测呼叫过两辆巡逻车，每辆两名警员。到场时机和接战行为受当前警情影响。 |
-
-## 待游戏内验证
-
-| 功能 | 当前状态与待验证项 |
-| --- | --- |
-| 带车地图标记、5 米短距与地点 | 已接入步行和驾驶，待验乘员留座、车头朝向、着地和自动驾驶交接，以及当前宿主下的保存地点和返回流程。 |
-| 无敌跟随当前角色 | 待验男女主角互切、切换操控 NPC 及在车内受击时的保护。 |
-| 实验性完全无敌 | 待验外壳防脱落和下车恢复。引擎强化、锁车门和移除追踪器也需逐项实测。 |
-| 随身现金与 BuckMe 活期 | 待验不同场景的现金可用性，以及原生入账后消费、存档重进和转家庭储蓄。 |
-| 载具、装备预设、武器和物品目录 | 待验具体发放、预设、独立无限弹药开关、搜索和预览。基础载具目录分 15 类，共 327 款。 |
-| 角色与世界控制 | 待验保留剧情解锁的专注、耐力、穿墙、防倒地、衣柜、外观收藏、配饰锁定、体型、视角、天气、时间和密度。 |
-| 记住功能设置 | 待验车辆保护、氮气等选项重启后恢复。快捷键使用独立文件保存。 |
-| 跳过检查点与原地爆炸 | 任务中跳过接入了 **South Leonida Real Estate** 的 `Put Away` 检查点。该检查点和原地爆炸效果待实测。 |
-| 警务页、HUD 与升级增援 | 按现有「呼叫警援」快捷键发起警情，警情期间再次按键请求同案增援。最多排队一批，最近一批显示原生回执。到场与接战分开统计，现场信息暂缺时继续跟踪，直至确认威胁解除或手动解除警情。「遣散警员」按已确认的来车座位安排撤离，无可用来车的步行警员徒步离场。HUD 使用 11 像素红蓝警灯，启用 HDR 的显示器支持 scRGB 光效。遣散和 HDR 实机表现仍待验收，固定快速响应编成、直升机返航和警察身份仍待验证。 |
-| 车辆登记与取车修车服务 | 正在研究游戏原生的车辆所有权流程及飞车兄弟服务积分。 |
-
-## 截图与构建验证
-
-截图由正式 Windows GDI 绘制路径使用测试数据生成，图中数值用于展示界面。
-
-| 页面 | 预览 |
-| --- | --- |
-| 英文载具目录 | [查看截图](docs/screenshots/vehicles-en.png) |
-| 地图标记与短距传送 | [查看截图](docs/screenshots/teleport-zh.png) |
-| 武器资料与图片模式 | [查看截图](docs/screenshots/weapons-zh.png) |
-| 警援接战 HUD | ![四名警员的 HUD 测试画面](docs/screenshots/police-hud-zh.png) |
-
-独立仓库已通过 **160 项串行 Release 测试**、严格 Clippy 和 Windows x64 MSVC Release 构建。原生调用契约和界面状态使用测试夹具验证。
-
-```powershell
-cargo test --locked --release -p mandymenu --lib --target x86_64-pc-windows-msvc -- --test-threads=1
-cargo clippy --locked --release -p mandymenu --lib --target x86_64-pc-windows-msvc -- -D warnings
-```
+| **Home** | 打开或关闭 CyberMenu。 |
+| **Q / E**、**Tab**、**↑ / ↓**、**← / →** | 切换大类、切换分组、选择行与调整数值。 |
+| **Enter**、**Esc**、鼠标 | 确认执行、返回上一级、即时悬停点击与滚轮滚动。 |
+| **Ctrl + F** / **/** | 全局即时搜索（支持中文、英文、拼音、首字母、代号与快捷键）。 |
+| **K** / **P** / **H** | 逐项录制/清除快捷键、收藏置顶、归档隐藏。 |
+| **数据目录** | 默认兼容 `文档\MandyMenu`（可通过 `VICTORY_SPAWN_DATA` 指定），无缝保留既有 `menu-v3.txt`（偏好）、`menu-f4-v2.txt`（置顶/归档）、`menu-hotkeys-v2.txt`（快捷键）与 `mandymenu.log`。 |
 
 ## 致谢与许可
 
-原始 MandyMenu 由 Tsuremen 在 VIctory 项目中开发。本仓库沿用 GPL-3.0-or-later，并保留第三方许可和归属说明。 [许可证](LICENSE) · [致谢与数据来源](THIRD-PARTY.md)
+CyberMenu 源自 VIctory 项目中 **Tsuremen** 开发的原始 MandyMenu 基座，保留完整 **GPL-3.0-or-later** 开源许可与第三方归属声明。
+
+- [开源许可（GPL-3.0-or-later）](LICENSE)
+- [致谢与第三方声明](THIRD-PARTY.md)

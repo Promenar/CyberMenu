@@ -1,110 +1,69 @@
-# PoliceMenu
+# CyberMenu
 
 English · [简体中文](README.zh-CN.md)
 
-PoliceMenu is a Windows x64 single-player menu for the Xbox Series build **1.0.2.1** of GTA VI running through **Darner**. This fork adds a bilingual interface, searchable vehicle and item catalogs, per-action shortcuts, character tools, and vehicle teleportation. This snapshot was tested with a build based on [Darner v2026.12.12.03](https://git.gtahub.st/TrustNo1/Darner/releases/tag/v2026.12.12.03) using its native DLL loader.
+**CyberMenu** is a Windows x64 single-player overlay menu and tactical visor HUD (`CyberMenu.dll`) for GTA VI Xbox Series build **1.0.2.1** running on **Darner** (supporting both Classic and Native engines).
 
-![English vehicle catalog with class filters, search, and vehicle details](docs/screenshots/vehicles-en.png)
+Originally forked from MandyMenu in the VIctory project, CyberMenu has been rewritten with a native **Direct2D + DirectWrite + WIC** layered renderer, three switchable visual themes with per-theme 120Hz open/close animations, an integrated **Tactical Visor HUD (NEURAL OS / ESP v3.7)**, full bilingual search & keybinding management, docked wardrobe/body editors with a 360° camera dock, and native Darner/VIper gameplay integrations.
 
-## Install and launch
+![CyberMenu NEURAL OS Tactical Visor Theme](docs/screenshots/cybermenu-theme-C-visor.png)
 
-| Step | What to do |
+## Highlights
+
+- **Native 1:1 Direct2D Rendering & Zero-Lag Hover**: Crisp DirectWrite typography with automatic 4K 200% DPI & 32:9 ultrawide scaling, UI-thread instant hover preview without stealing keyboard focus, and instant input handback on close.
+- **3 Switchable Visual Themes + Tailored Animations** (*Settings → Menu → Menu visual theme*):
+  - **Tactical Visor HUD (`NEURAL OS`, default)**: 14px chamfered frame, optical corner brackets, 28px tactical grid, 5-bus status bar, live-synced with Tactical Visor sub-themes (`Native / Kinetic Cyan / Kiroshi Neon / Stealth Beacon`). Opens with optical bracket convergence + holographic scanline reveal; closes into a center horizontal beam.
+  - **Vice Native**: 2px matte pure-black cards, 2.5px Vice sunset gradient beam, inverted white active selection, and console keycaps. Opens/closes with a shutter reveal and center-expanding sunset beam.
+  - **Obsidian Glass**: 12px rounded dark translucent glass with ice-cyan accents and smooth scale/float transitions.
+- **Tactical Visor HUD (ESP v3.7)**: Pure Win32 240Hz Per-Monitor V2 overlay with 3D model-precision raycast scanning (no unintended wall bleed), Active & Passive Kiroshi optic scanning with native focus integration, Cyberdeck Quickhacks, 3D Blackwall Protocol, pre-combat Law/Gang/Security faction identification, localized vehicle dossier, adaptive dual-wing police/status HUD, driving cockpit telemetry, and NEURAL OS protocol status hub.
+- **Complete Character, Wardrobe, Body, Catalog & World Suite**: Searchable vehicle (327 models) & firearm catalogs, docked Wardrobe with left/right 360° orbit drag & 8-button Camera Preset Dock, independent docked 36-channel Body Sliders, Protagonist Swap integration, Police Support dispatch, NPC cloning/possession/favorites, waypoint teleport, auto-drive, and per-action hotkey recording.
+
+### Theme & Editor Previews
+
+| Theme / View | Preview |
 | --- | --- |
-| 1. Prepare | Use Windows x64, Rust via `rustup`, and Visual Studio Build Tools with the **Desktop development with C++** workload and Windows SDK. Prepare a working Darner installation and your own supported Xbox title files. |
-| 2. Build | Clone this repository and run the build commands below from its root. The pinned toolchain and lockfile define the builds checked here. |
-| 3. Install | With Darner closed, create `mods` beside `darner.exe`. Copy `target\x86_64-pc-windows-msvc\release\xinput1_4.dll` there as `MandyMenu.dll`. Back up the previous DLL if updating. |
-| 4. Start | Use the PowerShell block below to enable the native feature groups and launch your game. Set the Darner directory and the path to `game_scarlett_master.exe` first. |
-| 5. Open | Enter a playable scene and press **F4**. Use the language button at the top to switch between English and Simplified Chinese. |
-| 6. Check loading | Look for `Mod MandyMenu loaded` in Darner's startup log. Darner packages with a separate mod directory use the path and enable switch documented by that package. |
-| 7. Update or remove | Close Darner before replacing or removing `mods\MandyMenu.dll`. To disable the menu for one launch, set `VICTORY_SPAWN=0` in that launch environment. |
+| Style C · Tactical Visor HUD (`NEURAL OS`) | [Open](docs/screenshots/cybermenu-theme-C-visor.png) |
+| Style B · Vice Native | [Open](docs/screenshots/cybermenu-theme-B-vice.png) |
+| Style A · Obsidian Glass | [Open](docs/screenshots/cybermenu-theme-A-obsidian.png) |
+| Docked Wardrobe Editor (Vice Native) | [Open](docs/screenshots/cybermenu-wardrobe.png) |
+| Docked Body Sliders (NEURAL OS) | [Open](docs/screenshots/cybermenu-body-sliders.png) |
+
+## Build & Install
+
+### Prerequisites
+- Windows x64, Rust (`rustup`, toolchain pinned in `rust-toolchain.toml`), Visual Studio Build Tools (**Desktop development with C++** + Windows SDK).
+- A compatible **Darner** installation (Classic or Native engine) and your own supported Xbox Series **1.0.2.1** title files.
+
+### Build from Source
 
 ```powershell
-git clone https://github.com/Promenar/MandyMenu.git
-Set-Location MandyMenu
-cargo build --locked --release -p mandymenu --target x86_64-pc-windows-msvc
+git clone https://github.com/Promenar/CyberMenu.git
+Set-Location CyberMenu
+cargo test --lib -p cybermenu -- --test-threads=1
+cargo build --release -p cybermenu
 ```
 
-```powershell
-$darnerDir = 'C:\Path\To\Darner'
-$gameExe = 'C:\Path\To\game_scarlett_master.exe'
-$modsDir = Join-Path $darnerDir 'mods'
-New-Item -ItemType Directory -Path $modsDir -Force | Out-Null
-Copy-Item -LiteralPath 'target\x86_64-pc-windows-msvc\release\xinput1_4.dll' `
-    -Destination (Join-Path $modsDir 'MandyMenu.dll')
+### Install into Darner
 
-$env:DARNER_MODS = '1'
-$env:DARNER_NO_MODS = '0'
-$env:VICTORY_SPAWN = '1'
-$featureGroups = @(
-    'AMMO_C5', 'RAGDOLL_C6', 'VEHICLE_C7', 'BODY_C8', 'TRAVEL_C9',
-    'RESOURCES', 'BUCKME', 'VEHICLE_COMPLETE', 'DRIVING'
-)
-foreach ($group in $featureGroups) {
-    [Environment]::SetEnvironmentVariable("MANDYMENU_$group", '1', 'Process')
-}
-& (Join-Path $darnerDir 'darner.exe') run $gameExe --execute
-```
+1. Close Darner completely.
+2. Create a `mods` folder next to `darner.exe` (for Native mode, `<host-root>\mods` above `native\darner.exe`).
+3. Copy `target\release\cybermenu.dll` to `mods\CyberMenu.dll` (remove any legacy `mods\MandyMenu.dll` in the same folder so Darner does not load two menu DLLs).
+4. Launch Darner with `DARNER_NO_MODS=0` and `VICTORY_SPAWN=1`, enter a playable scene, and press **Home** to open or close CyberMenu.
 
-## Controls and data
+## Controls & Data Files
 
-| Input or path | Use |
+| Control / Path | Description |
 | --- | --- |
-| **F4** | Open or close PoliceMenu. |
-| **Q / E**, **↑ / ↓**, **← / →** | Switch tabs, select rows, and change values. |
-| **Enter**, **Esc**, mouse | Run or open the selected action, go back or close, and navigate with clicks or the wheel. |
-| **K** | Record or clear a shortcut on the selected action. Single keys and existing combinations are supported. Select the key field to record arrows, Enter, Esc, or Tab. Individual vehicles, items, and saved appearances can have their own bindings. |
-| **F3** | Default auto-drive shortcut when available. Use **K** to change it if the host already uses F3. |
-| **F2**, **F11**, **F12** | Bind these in the menu if available. The local test setup uses them for Heal and repair, No-clip, and Teleport to waypoint, respectively. |
-| **Windows Documents → `MandyMenu`** | Default data directory. Set `VICTORY_SPAWN_DATA` to select another directory. `menu-v3.txt` stores preferences, `menu-hotkeys-v2.txt` stores bindings and reads an existing `menu-hotkeys-v1.txt` on first use, and `mandymenu.log` records startup and action results. |
-| `previews/` | Optional catalog preview cache inside the data directory. Catalogs also work with text, metadata, and a placeholder for missing previews. |
+| **Home** | Open or close CyberMenu. |
+| **Q / E**, **Tab**, **↑ / ↓**, **← / →** | Switch categories, switch groups, select rows, and adjust values. |
+| **Enter**, **Esc**, Mouse | Confirm, go back, instant hover & click navigation, wheel scroll. |
+| **Ctrl + F** / **/** | Instant search across Chinese, English, pinyin, initials, model codes, and shortcuts. |
+| **K** / **P** / **H** | Bind/clear per-action hotkey, pin/unpin favorite, or hide/archive row. |
+| **Data Directory** | Defaults to `Documents\MandyMenu` (override via `VICTORY_SPAWN_DATA`) to preserve existing preferences (`menu-v3.txt`), layout pins (`menu-f4-v2.txt`), hotkeys (`menu-hotkeys-v2.txt`), and logs (`mandymenu.log`). |
 
-## Verified in game
+## Credits & License
 
-These are observed results from the test series. Follow-up changes and additional cases appear in the next table.
+CyberMenu evolved from the original MandyMenu by **Tsuremen** in the VIctory project and retains full **GPL-3.0-or-later** licensing and third-party attributions.
 
-| Feature | Observed result |
-| --- | --- |
-| Menu, player recovery, and wanted controls | Menu navigation, one-shot healing, and manual wanted clearing worked. Healing also worked after taking control of an NPC. |
-| Ammo actions | Refill owned weapons and infinite reserve ammo passed in-game testing. |
-| Cash and vehicle repair | Cash deposits to the wallet and repairs worked in tested scenes. Available cash still depends on the title and current player state. |
-| Standard vehicle invulnerability | Engine durability held during damage. Body trim could still detach in the tested build. |
-| Nitrous and auto drive | A vehicle fitted with nitrous replenished it. Ground auto drive followed a waypoint, and manual handover worked in a later test. Starting a route at a fresh marker remains a re-test case. |
-| NPC selection and favorites | Cursor selection, nearby cloning, and spawning a saved model were observed. Precise appearance restoration and taking control of the latest spawn are separate checks. |
-| Police support | An in-game test produced two patrol cars with two officers each. Response time and unit behavior depend on the active incident. |
-
-## Pending in-game verification
-
-| Feature | Status and remaining check |
-| --- | --- |
-| Vehicle waypoint, 5 m teleports, and places | Implemented for walking and driving. Verify occupants, heading, landing, and handover when moving a vehicle. Verify saving and revisiting locations with the current host. |
-| Invulnerability across character changes | Verify protection across protagonist swaps, NPC control, and gunfire while seated in a vehicle. |
-| Experimental full vehicle protection | Verify exterior parts and the return to normal behavior after leaving the vehicle. Verify boost presets, door lock, and tracker removal separately. |
-| Wallet and BuckMe Checking | Verify cash availability across scenes and native deposits through spending, save reload, and transfer to family savings. |
-| Catalogs and loadouts | Verify item grants, loadouts, the separate unlimited-ammo toggle, searchable previews, and the vehicle roster on the title. The base catalog has 327 vehicle entries in 15 groups. |
-| Character and world controls | Verify story-gated focus, stamina, no-clip, anti-ragdoll, wardrobe, saved outfits, accessory locks, physique, view switching, weather, time, and density controls across applicable scenes. |
-| Saved feature settings | Verify restoration after restarting for vehicle protection, nitrous, and other remembered options. The shortcut file is tracked separately from feature settings. |
-| Mission checkpoint skip and explosion | The in-mission skip targets **South Leonida Real Estate** at `Put Away`. This checkpoint and the explosion action await game testing. |
-| Police tab, HUD and escalation | Use the bound police support shortcut to open an incident, then press it again to request same-incident backup. One manual request can wait in the queue, and the latest wave shows native dispatch evidence. Arrival and engagement are counted separately. Incomplete field reports keep the HUD active until confirmed resolution or manual release. Dismiss Officers directs confirmed responders back to their original vehicle and seat, or on foot when they are on foot and their original ride is unavailable. The HUD has an 11-pixel red and blue light bar with scRGB output on HDR displays. Dismissal and visible HDR await game testing. Fixed formations, helicopter return, and police identity remain under investigation. |
-| Vehicle ownership and roadside app | Researching the title's vehicle ownership workflow and roadside-service points. |
-
-## Screenshots and build verification
-
-The menu screenshots are captures from the production Windows GDI renderer with test data. Values shown in the captures illustrate the interface.
-
-| Screen | Preview |
-| --- | --- |
-| Vehicle catalog in Simplified Chinese | [Open screenshot](docs/screenshots/vehicles-zh.png) |
-| Waypoint and short-distance teleportation | [Open screenshot](docs/screenshots/teleport-zh.png) |
-| Weapon details and image mode | [Open screenshot](docs/screenshots/weapons-zh.png) |
-| Police support HUD with missing telemetry | ![Police support HUD in an English telemetry fixture](docs/screenshots/police-hud-en.png) |
-
-This standalone snapshot passed **160 serial Release tests**, strict Clippy, and a Windows x64 MSVC Release build. The tests use fixtures for native contracts and render states.
-
-```powershell
-cargo test --locked --release -p mandymenu --lib --target x86_64-pc-windows-msvc -- --test-threads=1
-cargo clippy --locked --release -p mandymenu --lib --target x86_64-pc-windows-msvc -- -D warnings
-```
-
-## Credits and license
-
-The original MandyMenu was developed by Tsuremen in the VIctory project. This repository preserves the fork's GPL-3.0-or-later source and third-party notices. [License](LICENSE) · [Credits and data sources](THIRD-PARTY.md)
+- [License (GPL-3.0-or-later)](LICENSE)
+- [Credits & Third-Party Notices](THIRD-PARTY.md)

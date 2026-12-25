@@ -1402,6 +1402,7 @@ pub(crate) struct RenderFrame {
     pub v5_loot_alpha: f32,
     pub v5_standalone_only: u8,
     pub v5_pad: [u8; 3],
+    pub v5_ext: crate::v5_features::V5ExtHud,
 }
 
 impl Default for RenderFrame {
@@ -1480,6 +1481,7 @@ impl Default for RenderFrame {
             v5_loot_alpha: 0.0,
             v5_standalone_only: 0,
             v5_pad: [0; 3],
+            v5_ext: crate::v5_features::V5ExtHud::default(),
         }
     }
 }
@@ -1499,7 +1501,8 @@ const _: () = assert!(
         && std::mem::offset_of!(RenderFrame, arsenal) == 2920
         && std::mem::offset_of!(RenderFrame, targets) == 3312
         && std::mem::offset_of!(RenderFrame, v5) == 3312 + MAX_TARGETS * 164
-        && size_of::<RenderFrame>() == 3312 + MAX_TARGETS * 164 + 2008
+        && std::mem::offset_of!(RenderFrame, v5_ext) == 3312 + MAX_TARGETS * 164 + 2008
+        && size_of::<RenderFrame>() == 3312 + MAX_TARGETS * 164 + 2008 + 224
 );
 
 unsafe extern "C" {
@@ -2450,6 +2453,7 @@ impl EspMotionTracker {
             0.0
         };
         frame.v5_standalone_only = u8::from(!bundle.config.enabled);
+        frame.v5_ext = crate::v5_features::latest_ext_hud();
 
         frame
     }
@@ -4731,6 +4735,7 @@ fn step_reflex_parry_runtime(
     }
 
     let melee_eligible = cfg.parry_mode != PARRY_OFF
+        && !crate::v5_features::is_hostage_active()
         && snap.player_in_vehicle == 0
         && snap.player_aiming_firearm == 0
         && snap.melee_threat_active != 0

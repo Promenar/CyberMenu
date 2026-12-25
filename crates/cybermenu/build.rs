@@ -43,6 +43,10 @@ fn main() {
     println!("cargo:rerun-if-changed=src/v5_city_hashes.hpp");
     println!("cargo:rerun-if-changed=src/v5_phase1_world.hpp");
     println!("cargo:rerun-if-changed=src/v5_phase1_gps_loot.hpp");
+    println!("cargo:rerun-if-changed=src/v5_phase2_veh_weapons.hpp");
+    println!("cargo:rerun-if-changed=src/v5_phase3_tactical.hpp");
+    println!("cargo:rerun-if-changed=src/v5_phase4_sandbox.hpp");
+    println!("cargo:rerun-if-changed=src/v5_hud_d2d_ext.hpp");
     println!("cargo:rerun-if-changed=src/esp_hud_d2d.cpp");
     println!("cargo:rerun-if-changed=src/menu_d2d.cpp");
     println!("cargo:rerun-if-changed=src/gameplay_npc_fault_guard.hpp");

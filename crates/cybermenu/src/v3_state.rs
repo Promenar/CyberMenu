@@ -394,6 +394,22 @@ pub(super) struct Preferences {
     pub open_all_doors: bool,
     pub sprint_indoors: bool,
     pub open_carry: bool,
+    // CyberMenu v5.0 Phases 2-4 配置
+    pub veh_auto_strip: bool,
+    pub dual_wield: bool,
+    pub driveby_any: bool,
+    pub perfect_aim: bool,
+    pub dive_shoot: bool,
+    pub dive_style_roll: bool,
+    pub dive_slomo: u8,
+    pub hostage_shield: bool,
+    pub prone_restored: bool,
+    pub dir_movement: bool,
+    pub euphoria_highfall: bool,
+    pub ragdoll_demand: u8,
+    pub cyber_grapple: bool,
+    pub cyber_superman: bool,
+    pub cyber_heat_vision: u8,
 }
 
 impl Default for Preferences {
@@ -458,6 +474,21 @@ impl Default for Preferences {
             open_all_doors: false,
             sprint_indoors: false,
             open_carry: false,
+            veh_auto_strip: false,
+            dual_wield: false,
+            driveby_any: false,
+            perfect_aim: false,
+            dive_shoot: false,
+            dive_style_roll: false,
+            dive_slomo: 2,
+            hostage_shield: false,
+            prone_restored: false,
+            dir_movement: false,
+            euphoria_highfall: false,
+            ragdoll_demand: 0,
+            cyber_grapple: false,
+            cyber_superman: false,
+            cyber_heat_vision: 0,
         }
     }
 }
@@ -675,6 +706,24 @@ impl Preferences {
                     }
                     continue;
                 }
+                "dive_slomo" => {
+                    if let Ok(parsed) = setting.trim().parse::<u8>() && parsed <= 2 {
+                        value.dive_slomo = parsed;
+                    }
+                    continue;
+                }
+                "ragdoll_demand" => {
+                    if let Ok(parsed) = setting.trim().parse::<u8>() && parsed <= 4 {
+                        value.ragdoll_demand = parsed;
+                    }
+                    continue;
+                }
+                "cyber_heat_vision" => {
+                    if let Ok(parsed) = setting.trim().parse::<u8>() && parsed <= 3 {
+                        value.cyber_heat_vision = parsed;
+                    }
+                    continue;
+                }
                 "esp_snap" | "esp_backend" | "esp_layers" | "esp_layers_v3" | "esp_civilians" | "esp_veh_dwell" => {
                     continue;
                 }
@@ -718,6 +767,18 @@ impl Preferences {
                 "open_all_doors" => value.open_all_doors = enabled,
                 "sprint_indoors" => value.sprint_indoors = enabled,
                 "open_carry" => value.open_carry = enabled,
+                "veh_auto_strip" => value.veh_auto_strip = enabled,
+                "dual_wield" => value.dual_wield = enabled,
+                "driveby_any" => value.driveby_any = enabled,
+                "perfect_aim" => value.perfect_aim = enabled,
+                "dive_shoot" => value.dive_shoot = enabled,
+                "dive_style_roll" => value.dive_style_roll = enabled,
+                "hostage_shield" => value.hostage_shield = enabled,
+                "prone_restored" => value.prone_restored = enabled,
+                "dir_movement" => value.dir_movement = enabled,
+                "euphoria_highfall" => value.euphoria_highfall = enabled,
+                "cyber_grapple" => value.cyber_grapple = enabled,
+                "cyber_superman" => value.cyber_superman = enabled,
                 "esp_ram_infinite" => {}
                 _ => {}
             }
@@ -781,8 +842,15 @@ impl Preferences {
                 esp_city_hack: value.esp_city_hack,
                 esp_city_filter: value.esp_city_filter,
                 esp_sonar_loot: value.esp_sonar_loot,
+                dive_style_roll: value.dive_style_roll,
+                dive_slomo: value.dive_slomo,
+                ragdoll_demand: value.ragdoll_demand,
+                cyber_heat_vision: value.cyber_heat_vision,
                 ..Default::default()
             };
+        }
+        if value.cyber_superman && value.cyber_grapple {
+            value.cyber_grapple = false;
         }
         value.vehicle_god |= value.vehicle_complete;
         value
@@ -791,7 +859,7 @@ impl Preferences {
     pub fn encode(self) -> String {
         let toggles = if self.remember { self.switches } else { Switches::default() };
         format!(
-            "english={}\nremember={}\nmenu_theme={}\ncatalog_grid={}\ncrew_auto_summon={}\npolice_response={}\nwanted={}\ngod={}\nmandy={}\nweather={}\nammo={}\nunlimited_stamina={}\nunlimited_focus={}\nfreeze_mission_timer={}\nvehicle_god={}\nunlimited_nitrous={}\nvehicle_complete={}\nno_ragdoll={}\ninfinite_reserve={}\nnoclip={}\nvehicle_power={}\ntraffic={}\npedestrians={}\nmandy_look={:016X}\nlock_doors={}\nlock_hat={}\nlock_glasses={}\nweather_hold={}\nweather_type={}\nbody_lock={}\nbody_jason={}\nbody_lucia={}\nesp_enabled={}\nesp_style={}\nesp_reticle_mode={}\nesp_reticle={}\nesp_anchor={}\nesp_npc_mode={}\nesp_veh_mode={}\nesp_snap_v34={}\nesp_veh_scan={}\nesp_sys_style={}\nesp_range={}\nesp_opacity={}\nesp_layers_v34={:05X}\nesp_scan_mode_v36={}\nesp_focus_scale={}\nesp_scanner_hold={}\nesp_cyberdeck={}\nesp_aimbot_mode={}\nesp_aimbot_smooth={}\nesp_aimbot_fov={}\nesp_aimbot_filter={}\nesp_blackwall_filter={}\nesp_parry_mode={}\nesp_city_hack={}\nesp_city_filter={}\nesp_sonar_loot={}\nar_gps_chevrons={}\nx3gps_smart={}\nopen_all_doors={}\nsprint_indoors={}\nopen_carry={}\n",
+            "english={}\nremember={}\nmenu_theme={}\ncatalog_grid={}\ncrew_auto_summon={}\npolice_response={}\nwanted={}\ngod={}\nmandy={}\nweather={}\nammo={}\nunlimited_stamina={}\nunlimited_focus={}\nfreeze_mission_timer={}\nvehicle_god={}\nunlimited_nitrous={}\nvehicle_complete={}\nno_ragdoll={}\ninfinite_reserve={}\nnoclip={}\nvehicle_power={}\ntraffic={}\npedestrians={}\nmandy_look={:016X}\nlock_doors={}\nlock_hat={}\nlock_glasses={}\nweather_hold={}\nweather_type={}\nbody_lock={}\nbody_jason={}\nbody_lucia={}\nesp_enabled={}\nesp_style={}\nesp_reticle_mode={}\nesp_reticle={}\nesp_anchor={}\nesp_npc_mode={}\nesp_veh_mode={}\nesp_snap_v34={}\nesp_veh_scan={}\nesp_sys_style={}\nesp_range={}\nesp_opacity={}\nesp_layers_v34={:05X}\nesp_scan_mode_v36={}\nesp_focus_scale={}\nesp_scanner_hold={}\nesp_cyberdeck={}\nesp_aimbot_mode={}\nesp_aimbot_smooth={}\nesp_aimbot_fov={}\nesp_aimbot_filter={}\nesp_blackwall_filter={}\nesp_parry_mode={}\nesp_city_hack={}\nesp_city_filter={}\nesp_sonar_loot={}\nar_gps_chevrons={}\nx3gps_smart={}\nopen_all_doors={}\nsprint_indoors={}\nopen_carry={}\nveh_auto_strip={}\ndual_wield={}\ndriveby_any={}\nperfect_aim={}\ndive_shoot={}\ndive_style_roll={}\ndive_slomo={}\nhostage_shield={}\nprone_restored={}\ndir_movement={}\neuphoria_highfall={}\nragdoll_demand={}\ncyber_grapple={}\ncyber_superman={}\ncyber_heat_vision={}\n",
             u8::from(self.english),
             u8::from(self.remember),
             self.menu_theme.min(2),
@@ -855,6 +923,21 @@ impl Preferences {
             u8::from(self.remember && self.open_all_doors),
             u8::from(self.remember && self.sprint_indoors),
             u8::from(self.remember && self.open_carry),
+            u8::from(self.remember && self.veh_auto_strip),
+            u8::from(self.remember && self.dual_wield),
+            u8::from(self.remember && self.driveby_any),
+            u8::from(self.remember && self.perfect_aim),
+            u8::from(self.remember && self.dive_shoot),
+            u8::from(self.dive_style_roll),
+            self.dive_slomo.min(2),
+            u8::from(self.remember && self.hostage_shield),
+            u8::from(self.remember && self.prone_restored),
+            u8::from(self.remember && self.dir_movement),
+            u8::from(self.remember && self.euphoria_highfall),
+            self.ragdoll_demand.min(4),
+            u8::from(self.remember && self.cyber_grapple && !self.cyber_superman),
+            u8::from(self.remember && self.cyber_superman),
+            self.cyber_heat_vision.min(3),
         )
     }
 }
@@ -926,5 +1009,40 @@ mod v35_prefs_tests {
             let decoded = Preferences::decode(&encoded);
             assert_eq!(decoded.menu_theme, theme);
         }
+    }
+
+    #[test]
+    fn v5_phase234_preferences_round_trip_and_exclusion() {
+        let p = Preferences {
+            remember: true,
+            veh_auto_strip: true,
+            dual_wield: true,
+            driveby_any: true,
+            perfect_aim: true,
+            dive_shoot: true,
+            dive_style_roll: true,
+            dive_slomo: 1,
+            hostage_shield: true,
+            prone_restored: true,
+            dir_movement: true,
+            euphoria_highfall: true,
+            ragdoll_demand: 3,
+            cyber_grapple: false,
+            cyber_superman: true,
+            cyber_heat_vision: 2,
+            ..Default::default()
+        };
+        assert_eq!(Preferences::decode(&p.encode()), p);
+        // 互斥保护：同时写 grapple=1 和 superman=1 时 superman 优先并关闭 grapple
+        let conflict = Preferences::decode("remember=1\ncyber_grapple=1\ncyber_superman=1\n");
+        assert!(conflict.cyber_superman && !conflict.cyber_grapple);
+        // 不记住开关时模式选项保留，功能开关复位关闭
+        let session = Preferences { remember: false, ..p };
+        let reopened = Preferences::decode(&session.encode());
+        assert!(!reopened.dual_wield && !reopened.dive_shoot && !reopened.cyber_superman);
+        assert_eq!(reopened.dive_slomo, 1);
+        assert_eq!(reopened.ragdoll_demand, 3);
+        assert_eq!(reopened.cyber_heat_vision, 2);
+        assert!(reopened.dive_style_roll);
     }
 }

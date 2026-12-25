@@ -1,26 +1,26 @@
 //! 主角个人系统（NEURAL OS // 个人系统中枢）45 项持久化协议目录与 Menu 通知世界观转译器。
 //! 将 Menu 持久化功能全面转化为游戏世界观内的个人系统协议与权限觉醒播报，零“修改器/外挂”违和感。
 
-pub(crate) const PROTOCOL_COUNT: usize = 45;
+pub(crate) const PROTOCOL_COUNT: usize = 57;
 
-pub(crate) const BUS_BIO: u8 = 0; // 生物力场 BIO (11 项)
-pub(crate) const BUS_ARM: u8 = 1; // 武装超频 ARM (9 项)
+pub(crate) const BUS_BIO: u8 = 0; // 生物力场 BIO (18 项)
+pub(crate) const BUS_ARM: u8 = 1; // 武装超频 ARM (12 项)
 pub(crate) const BUS_LAW: u8 = 2; // 司法豁免 LAW (6 项)
-pub(crate) const BUS_VEH: u8 = 3; // 座驾矩阵 VEH (11 项)
+pub(crate) const BUS_VEH: u8 = 3; // 座驾矩阵 VEH (13 项)
 pub(crate) const BUS_TIM: u8 = 4; // 时空锚点 TIM (8 项)
 
-// 通用系统通知图标 ID（50..60 供单次动作与 v5 城市黑客/快传播报使用，0..44 与 45 项协议一一对应）
-pub(crate) const ICON_SYS_GENERIC: u8 = 50;
-pub(crate) const ICON_SYS_TELEPORT: u8 = 51;
-pub(crate) const ICON_SYS_HEAL: u8 = 52;
-pub(crate) const ICON_SYS_SONAR: u8 = 53;
-pub(crate) const ICON_SYS_MOLECULAR: u8 = 54;
-pub(crate) const ICON_SYS_BLACKWALL: u8 = 55;
-pub(crate) const ICON_SYS_HACK: u8 = 56;
-pub(crate) const ICON_SYS_AIM: u8 = 57;
-pub(crate) const ICON_SYS_PARRY: u8 = 58;
-pub(crate) const ICON_SYS_WARP: u8 = 59;
-pub(crate) const ICON_SYS_WARN: u8 = 60;
+// 通用系统通知图标 ID（70..80 供单次动作与 v5 城市黑客/快传/车库/义体播报使用，0..56 与 57 项协议一一对应）
+pub(crate) const ICON_SYS_GENERIC: u8 = 70;
+pub(crate) const ICON_SYS_TELEPORT: u8 = 71;
+pub(crate) const ICON_SYS_HEAL: u8 = 72;
+pub(crate) const ICON_SYS_SONAR: u8 = 73;
+pub(crate) const ICON_SYS_MOLECULAR: u8 = 74;
+pub(crate) const ICON_SYS_BLACKWALL: u8 = 75;
+pub(crate) const ICON_SYS_HACK: u8 = 76;
+pub(crate) const ICON_SYS_AIM: u8 = 77;
+pub(crate) const ICON_SYS_PARRY: u8 = 78;
+pub(crate) const ICON_SYS_WARP: u8 = 79;
+pub(crate) const ICON_SYS_WARN: u8 = 80;
 pub(crate) const ICON_SYS_VCPD_CREST: u8 = 19; // 与 wanted 共享 VCPD 金蓝警徽
 
 // 协议位索引常量（与 `PROTOCOLS` 数组顺序严格 1:1 对齐）
@@ -74,6 +74,19 @@ pub(crate) const BIT_SPRINT_INDOORS: usize = 41;
 pub(crate) const BIT_AR_GPS: usize = 42;
 pub(crate) const BIT_X3GPS: usize = 43;
 pub(crate) const BIT_CITY_HACK: usize = 44;
+// CyberMenu v5.0 Phases 2-4 新增 12 项协议（45..57）
+pub(crate) const BIT_AUTO_STRIP_TRACKER: usize = 45;
+pub(crate) const BIT_DUAL_WIELD: usize = 46;
+pub(crate) const BIT_DRIVEBY_ANY: usize = 47;
+pub(crate) const BIT_PERFECT_AIM: usize = 48;
+pub(crate) const BIT_DIVE_SHOOT: usize = 49;
+pub(crate) const BIT_HOSTAGE_SHIELD: usize = 50;
+pub(crate) const BIT_PRONE_RESTORED: usize = 51;
+pub(crate) const BIT_DIR_MOVEMENT: usize = 52;
+pub(crate) const BIT_EUPHORIA_HIGHFALL: usize = 53;
+pub(crate) const BIT_RAGDOLL_DEMAND: usize = 54;
+pub(crate) const BIT_CYBER_GRAPPLE: usize = 55;
+pub(crate) const BIT_CYBER_SUPERMAN: usize = 56;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ProtocolSpec {
@@ -559,6 +572,127 @@ pub(crate) const PROTOCOLS: [ProtocolSpec; PROTOCOL_COUNT] = [
         lore_on_en: "CITY GRID // PATCHBAY LINKED",
         sub_on_en: "Optic scan linked to CCTV, ATMs, alarms & civilian e-wallets",
     },
+    // ===== v5.0 Phases 2-4 新增 12 项协议 (45..56) =====
+    ProtocolSpec {
+        bus: BUS_VEH,
+        rgb: [76, 232, 255],
+        name_zh: "载具信标自动剥离",
+        name_en: "Auto-Tracker Purger",
+        lore_on_zh: "信标净洗协议 · 上车自动解绑追踪",
+        sub_on_zh: "进入陌生载具自动静默清除防盗追踪器、警报与失窃标记",
+        lore_on_en: "CHASSIS CLEANSE // AUTO-STRIP ON",
+        sub_on_en: "Anti-theft trackers & alarms automatically purged upon boarding",
+    },
+    ProtocolSpec {
+        bus: BUS_ARM,
+        rgb: [255, 118, 86],
+        name_zh: "双臂同步火力矩阵",
+        name_en: "Akimbo Dual-Wield Link",
+        lore_on_zh: "双持神经同步 · 左手实弹副武器上线",
+        sub_on_zh: "左手挂载独立 3D 副武器并与主手同步瞄准倾泻火力",
+        lore_on_en: "AKIMBO MATRIX // DUAL WIELD ONLINE",
+        sub_on_en: "Left-hand 3D sidearm synchronized with primary trigger",
+    },
+    ProtocolSpec {
+        bus: BUS_ARM,
+        rgb: [255, 92, 114],
+        name_zh: "车载全武器射界解禁",
+        name_en: "All-Weapon Drive-By",
+        lore_on_zh: "车载重火力协议 · 全武器车窗开火就绪",
+        sub_on_zh: "驾驶与乘车状态全面解锁步枪、霰弹、狙击与重武射击",
+        lore_on_en: "DRIVE-BY UNCAP // HEAVY ARMS READY",
+        sub_on_en: "Full arsenal vehicle firing unlocked for operator",
+    },
+    ProtocolSpec {
+        bus: BUS_ARM,
+        rgb: [255, 190, 61],
+        name_zh: "弹道零散布火控稳定",
+        name_en: "Zero-Spread Ballistic Lock",
+        lore_on_zh: "火控零散布 · 弹道偏差全面归零",
+        sub_on_zh: "消除腰射、移动与连发随机散布 · 仅对主角生效",
+        lore_on_en: "BALLISTIC LOCK // PERFECT AIM",
+        sub_on_en: "Random firearm dispersion negated for operator only",
+    },
+    ProtocolSpec {
+        bus: BUS_BIO,
+        rgb: [66, 227, 255],
+        name_zh: "神经飞扑慢镜机动",
+        name_en: "Shootdodge Reflex Engine",
+        lore_on_zh: "飞扑慢镜协议 · 360° 空中射击就绪",
+        sub_on_zh: "支持全向飞扑与战术翻滚 · 0.35s 闪避无敌帧与子弹时间联动",
+        lore_on_en: "SHOOTDODGE // REFLEX DIVE ARMED",
+        sub_on_en: "Omnidirectional bullet-time dive & 360° firing ready",
+    },
+    ProtocolSpec {
+        bus: BUS_BIO,
+        rgb: [255, 190, 61],
+        name_zh: "近战人质护盾战术",
+        name_en: "Tactical Human Shield",
+        lore_on_zh: "人肉盾牌协议 · 近身挟持战术激活",
+        sub_on_zh: "可随时挟持近距目标吸收火力并执行推扔、敲晕或近距处决",
+        lore_on_en: "HUMAN SHIELD // TACTICAL GRAB ARMED",
+        sub_on_en: "Close-quarters shield capture & finisher suite active",
+    },
+    ProtocolSpec {
+        bus: BUS_BIO,
+        rgb: [94, 240, 168],
+        name_zh: "原生卧倒潜行姿态",
+        name_en: "Native Prone Stance",
+        lore_on_zh: "潜行卧姿协议 · 原生匍匐动作解锁",
+        sub_on_zh: "长按蹲键贴地卧倒爬行与卧射 · 切高倍镜或第一人称自动护稳起身",
+        lore_on_en: "STANCE PROTOCOL // NATIVE PRONE",
+        sub_on_en: "Hold crouch to go prone, crawl & fire with safety stand-up",
+    },
+    ProtocolSpec {
+        bus: BUS_BIO,
+        rgb: [88, 232, 196],
+        name_zh: "全向八向战术侧步",
+        name_en: "8-Way Strafe Locomotion",
+        lore_on_zh: "八向侧步协议 · 运动图谱已锁定",
+        sub_on_zh: "启用全向平移、倒退与室内精准转身步态 · 零代码侵入",
+        lore_on_en: "MOTION GRAPH // 8-WAY STRAFE",
+        sub_on_en: "Omnidirectional strafe & pivot locomotion engaged",
+    },
+    ProtocolSpec {
+        bus: BUS_BIO,
+        rgb: [130, 214, 255],
+        name_zh: "高空自然物理坠落",
+        name_en: "Euphoria Highfall Physics",
+        lore_on_zh: "高空 Euphoria 协议 · 自然失重物理上线",
+        sub_on_zh: "高空自由落体自动接入原版 NaturalMotion 肢体挣扎物理",
+        lore_on_en: "NATURAL MOTION // HIGHFALL ONLINE",
+        sub_on_en: "High-altitude freefall routed to Euphoria NM physics",
+    },
+    ProtocolSpec {
+        bus: BUS_BIO,
+        rgb: [255, 164, 88],
+        name_zh: "主动布娃娃特技协议",
+        name_en: "On-Demand Ragdoll Stunts",
+        lore_on_zh: "主动假摔协议 · 四态特技物理就绪",
+        sub_on_zh: "随时一键触发空中扑街、海豚鱼跃、滑倒或踉跄特技",
+        lore_on_en: "STUNT PHYSICS // RAGDOLL ON DEMAND",
+        sub_on_en: "4-mode on-demand ragdoll stunts armed via hotkey",
+    },
+    ProtocolSpec {
+        bus: BUS_VEH,
+        rgb: [94, 240, 168],
+        name_zh: "200m 磁力抓钩义体",
+        name_en: "200m Mag-Grapple Rig",
+        lore_on_zh: "磁力抓钩义体 · 200m 牵引锚链上线",
+        sub_on_zh: "支持屋顶飞荡自动翻檐、车顶稳定冲浪与双锚点弹弓互撞",
+        lore_on_en: "MAG-GRAPPLE // 200M TETHER ARMED",
+        sub_on_en: "Single-point rooftop zip & dual-anchor vehicle slingshot ready",
+    },
+    ProtocolSpec {
+        bus: BUS_BIO,
+        rgb: [255, 66, 90],
+        name_zh: "超人终结者神明协议",
+        name_en: "Apex Superhuman Protocol",
+        lore_on_zh: "APEX 协议觉醒 · 超人神明模式激活",
+        sub_on_zh: "1200 MPH 音障飞行、单手举甩载具与四档双目热视线已就绪",
+        lore_on_en: "APEX PROTOCOL // SUPERHUMAN ACTIVE",
+        sub_on_en: "Supersonic flight, vehicle hurl & 4-tier heat vision online",
+    },
 ];
 
 /// 单条协议觉醒 / 解除播报内容。
@@ -659,6 +793,17 @@ pub(crate) fn is_redundant_protocol_toggle_notice(zh: &str, en: &str) -> bool {
         "AR 3D 路面导航箭头 · ",
         "x3GPS 智能逆行寻路 · ",
         "城市设施黑客 · ",
+        "上车自动拆除追踪器 · ",
+        "左手真 3D 双持 · ",
+        "车内全武器车窗射击 · ",
+        "精准零散布射击 · ",
+        "马克思佩恩飞扑慢镜射击 · ",
+        "人肉盾牌 · ",
+        "原生趴地匍匐 · ",
+        "TLOU2 八向侧步移动 · ",
+        "经典高空 Euphoria 坠落 · ",
+        "200m 磁力抓钩 · ",
+        "超人 / 终结者神明模式 · ",
     ];
     if PREFIXES_ZH.iter().any(|p| zh.starts_with(p))
         && (zh.ends_with("开启") || zh.ends_with("关闭") || en.ends_with("On") || en.ends_with("Off"))

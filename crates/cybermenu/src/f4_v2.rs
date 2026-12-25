@@ -376,7 +376,7 @@ impl Workspace {
         self.cross_area() || self.enabled && self.area == CHARACTER && self.track().group == 2
     }
     pub fn needs_money(&self) -> bool {
-        self.cross_area() || self.enabled && self.area == PLAYER && self.track().group == 2
+        self.cross_area() || self.enabled && self.area == PLAYER && self.track().group == 3
     }
     pub fn cancel(&mut self) {
         self.confirmation = None;
@@ -5977,12 +5977,12 @@ mod tests {
         trainer::with_test_link(|| {
             let mut st = loaded();
             click(&mut st, Target::Tab(PLAYER));
-            click(&mut st, Target::Group(2));
+            click(&mut st, Target::Group(3));
             click(&mut st, Target::Row(0));
             assert_eq!(Sheet::new(&st).rows.len(), CASH_AMOUNTS.len());
             assert!(st.v3.f4.needs_money());
             press(&mut st, Command::Back);
-            assert_eq!(st.v3.f4.track().group, 2);
+            assert_eq!(st.v3.f4.track().group, 3);
             click(&mut st, Target::Tab(GEAR));
             click(&mut st, Target::Row(2));
             let sub = Sheet::new(&st);
@@ -6053,10 +6053,19 @@ mod tests {
             f_c_kiroshi.esp_theme = 2;
             crate::overlay::render_frame_png(&f_c_kiroshi, &out_dir.join("d2d-theme-C-kiroshi.png"), 1.0, false, None).unwrap();
 
-            // 载具 → AR 导航与寻路（展示 v5 Phase 1 AR 3D 路面导航箭头 & x3GPS，验证开启态开关渲染）
-            st.v3.prefs.ar_gps_chevrons = true;
+            // 载具 → 私人车库与持久化（Phase 2）+ AR 导航与寻路（Group 5）
+            st.v3.prefs.veh_auto_strip = true;
             click(&mut st, Target::Tab(VEHICLE));
             click(&mut st, Target::Group(4));
+            let mut f_c_garage = render_at(&st, 1080).unwrap();
+            assert_eq!(f_c_garage.rows[0].name, "一键拆追踪器并登记为私人车");
+            assert_eq!(f_c_garage.controls.get(1), Some(&Control::Switch(true)));
+            f_c_garage.menu_theme = crate::menu_d2d::THEME_VISOR;
+            f_c_garage.esp_theme = 0;
+            crate::overlay::render_frame_png(&f_c_garage, &out_dir.join("d2d-theme-C-v5-garage.png"), 1.0, false, Some(Target::Row(0))).unwrap();
+
+            st.v3.prefs.ar_gps_chevrons = true;
+            click(&mut st, Target::Group(5));
             let mut f_c_ar = render_at(&st, 1080).unwrap();
             assert!(f_c_ar.rows.iter().all(|r| r.enabled), "AR GPS rows must be enabled");
             assert_eq!(f_c_ar.controls.get(0), Some(&Control::Switch(true)));
@@ -6064,6 +6073,27 @@ mod tests {
             f_c_ar.menu_theme = crate::menu_d2d::THEME_VISOR;
             f_c_ar.esp_theme = 0;
             crate::overlay::render_frame_png(&f_c_ar, &out_dir.join("d2d-theme-C-v5-ar-gps.png"), 1.0, false, Some(Target::Row(0))).unwrap();
+
+            // 玩家 → 战术机动与物理（Phase 3）
+            st.v3.prefs.dive_shoot = true;
+            st.v3.prefs.hostage_shield = true;
+            click(&mut st, Target::Tab(PLAYER));
+            click(&mut st, Target::Group(1));
+            let mut f_c_tac = render_at(&st, 1080).unwrap();
+            assert!(f_c_tac.rows.iter().all(|r| r.enabled), "Tactical movement rows must be enabled");
+            f_c_tac.menu_theme = crate::menu_d2d::THEME_VISOR;
+            f_c_tac.esp_theme = 0;
+            crate::overlay::render_frame_png(&f_c_tac, &out_dir.join("d2d-theme-C-v5-tactical.png"), 1.0, false, Some(Target::Row(0))).unwrap();
+
+            // 战术目镜 → 战斗义体（Phase 4 抓钩 & 超人神明模式）
+            st.v3.prefs.cyber_superman = true;
+            click(&mut st, Target::Tab(VISOR));
+            click(&mut st, Target::Group(1));
+            let mut f_c_cyber = render_at(&st, 1080).unwrap();
+            assert!(f_c_cyber.rows.iter().all(|r| r.enabled), "Combat cyberware rows must be enabled");
+            f_c_cyber.menu_theme = crate::menu_d2d::THEME_VISOR;
+            f_c_cyber.esp_theme = 2;
+            crate::overlay::render_frame_png(&f_c_cyber, &out_dir.join("d2d-theme-C-v5-cyberware.png"), 1.0, false, Some(Target::Row(2))).unwrap();
 
             // 世界 → 探索与门禁（展示全图自动开门与室内无限制奔跑，验证开启态开关渲染）
             st.v3.prefs.open_all_doors = true;

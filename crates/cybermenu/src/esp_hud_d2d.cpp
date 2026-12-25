@@ -309,6 +309,10 @@ struct V5HudSnapshot {
     char cctv_tag[32];
 };
 
+#define V5_HUD_D2D_EXT_STRUCT_ONLY
+#include "v5_hud_d2d_ext.hpp"
+#undef V5_HUD_D2D_EXT_STRUCT_ONLY
+
 struct RenderFrame {
     std::uintptr_t game_window;
     std::uintptr_t menu_window;
@@ -383,6 +387,7 @@ struct RenderFrame {
     float v5_loot_alpha;
     std::uint8_t v5_standalone_only;
     std::uint8_t v5_pad[3];
+    V5ExtHud v5_ext;
 };
 
 static_assert(sizeof(ArChevron) == 40, "ArChevron size mismatch");
@@ -402,7 +407,8 @@ static_assert(offsetof(RenderFrame, awakening) == 2344, "RenderFrame awakening o
 static_assert(offsetof(RenderFrame, arsenal) == 2920, "RenderFrame arsenal offset mismatch");
 static_assert(offsetof(RenderFrame, targets) == 3312, "RenderFrame targets offset mismatch");
 static_assert(offsetof(RenderFrame, v5) == 3312 + max_targets * 164, "RenderFrame v5 offset mismatch");
-static_assert(sizeof(RenderFrame) == 3312 + max_targets * 164 + 2008, "RenderFrame size mismatch");
+static_assert(offsetof(RenderFrame, v5_ext) == 3312 + max_targets * 164 + 2008, "RenderFrame v5_ext offset mismatch");
+static_assert(sizeof(RenderFrame) == 3312 + max_targets * 164 + 2008 + 224, "RenderFrame size mismatch");
 
 template <typename T>
 inline T clamp_val(T v, T lo, T hi) noexcept {
@@ -693,6 +699,8 @@ struct DrawCtx {
         rt->DrawGeometry(geo.Get(), brush, lw);
     }
 };
+
+#include "v5_hud_d2d_ext.hpp"
 
 struct TargetBox {
     float cx, cy, left, right, top, bottom, w, h;
@@ -1597,15 +1605,15 @@ void draw_police_lightbar(DrawCtx& d, float rx, float ry, float panel_w, const P
 // ============================================================================
 
 inline int bus_of_protocol_bit(int bit) noexcept {
-    if ((bit >= 0 && bit < 10) || bit == 41) return 0;   // BIO
-    if (bit >= 10 && bit < 19) return 1;                 // ARM
-    if ((bit >= 19 && bit < 24) || bit == 39) return 2;  // LAW
-    if ((bit >= 24 && bit < 33) || bit == 42 || bit == 43) return 3; // VEH
-    return 4;                                            // TIM
+    if ((bit >= 0 && bit < 10) || bit == 41 || (bit >= 49 && bit <= 54) || bit == 56) return 0; // BIO
+    if ((bit >= 10 && bit < 19) || (bit >= 46 && bit <= 48)) return 1;                          // ARM
+    if ((bit >= 19 && bit < 24) || bit == 39) return 2;                                         // LAW
+    if ((bit >= 24 && bit < 33) || bit == 42 || bit == 43 || bit == 45 || bit == 55) return 3;  // VEH
+    return 4;                                                                                   // TIM
 }
 
 inline D2D1_COLOR_F protocol_color(int bit) noexcept {
-    static const int kRgb[45][3] = {
+    static const int kRgb[57][3] = {
         // BIO (0..9)
         {75, 240, 168}, {75, 240, 168}, {88, 232, 176}, {75, 240, 168}, {94, 240, 180},
         {77, 232, 164}, {94, 232, 200}, {75, 240, 168}, {86, 232, 184}, {94, 240, 168},
@@ -1621,8 +1629,13 @@ inline D2D1_COLOR_F protocol_color(int bit) noexcept {
         {255, 210, 90}, {255, 223, 120}, {255, 198, 74}, {255, 210, 90}, {255, 224, 130}, {183, 140, 255},
         // v5 Phase 1 (39..44): OpenCarry, OpenAllDoors, SprintIndoors, ArGps, X3Gps, CityHack
         {92, 224, 255}, {76, 232, 188}, {94, 240, 168}, {66, 227, 255}, {110, 238, 255}, {204, 118, 255},
+        // v5 Phase 2-4 (45..56): AutoStrip, DualWield, DriveByAny, PerfectAim, DiveShoot, HostageShield,
+        //                        Prone, DirMove, Highfall, RagdollDemand, MagGrapple, Superman
+        {76, 232, 255}, {255, 118, 86}, {255, 92, 114}, {255, 190, 61},
+        {66, 227, 255}, {255, 190, 61}, {94, 240, 168}, {88, 232, 196},
+        {130, 214, 255}, {255, 164, 88}, {94, 240, 168}, {255, 66, 90},
     };
-    const int i = clamp_val(bit, 0, 44);
+    const int i = clamp_val(bit, 0, 56);
     return rgba(kRgb[i][0], kRgb[i][1], kRgb[i][2]);
 }
 
@@ -1649,10 +1662,14 @@ void draw_polygon(DrawCtx& d, const D2D1_POINT_2F* pts, int n, D2D1_COLOR_F col,
 // 绘制清晰几何矢量图标（用于 5 维神经总线、无字全息印记、右翼轻日志与觉醒核心）
 void draw_protocol_icon(DrawCtx& d, std::uint8_t icon_id, float cx, float cy, float r,
                         D2D1_COLOR_F col, float a_mult) noexcept {
+    if (icon_id >= 45 && icon_id <= 57) {
+        draw_v5_protocol_icon_ext(d, icon_id, cx, cy, r, col, a_mult);
+        return;
+    }
     const float lw = std::max(1.05f, r * 0.165f);
     switch (icon_id) {
         case 0: // 绝对生物力场：护盾 + 生命十字
-        case 52: {
+        case 72: {
             const D2D1_POINT_2F pts[6]{
                 {cx, cy - r * 0.94f}, {cx + r * 0.80f, cy - r * 0.54f}, {cx + r * 0.66f, cy + r * 0.28f},
                 {cx, cy + r * 0.94f}, {cx - r * 0.66f, cy + r * 0.28f}, {cx - r * 0.80f, cy - r * 0.54f},
@@ -1772,7 +1789,7 @@ void draw_protocol_icon(DrawCtx& d, std::uint8_t icon_id, float cx, float cy, fl
             d.rt->DrawLine({cx + r * 0.56f, cy}, {cx - r * 0.12f, cy + r * 0.64f}, d.brush, lw);
             break;
         }
-        case 31: case 32: case 51: case 59: { // 相位穿透 / 空间跃迁 / 飞行 / 酒店快传：矢量升力翼箭
+        case 31: case 32: case 71: case 79: { // 相位穿透 / 空间跃迁 / 飞行 / 酒店快传：矢量升力翼箭
             const D2D1_POINT_2F wing[6]{
                 {cx, cy - r * 0.86f}, {cx + r * 0.88f, cy + r * 0.08f}, {cx + r * 0.30f, cy + r * 0.02f},
                 {cx, cy + r * 0.80f}, {cx - r * 0.30f, cy + r * 0.02f}, {cx - r * 0.88f, cy + r * 0.08f},
@@ -1798,14 +1815,14 @@ void draw_protocol_icon(DrawCtx& d, std::uint8_t icon_id, float cx, float cy, fl
             d.rt->FillEllipse(D2D1::Ellipse({cx + r * 0.30f, cy}, r * 0.14f, r * 0.14f), d.brush);
             break;
         }
-        case 53: { // 光学声呐波纹
+        case 73: { // 光学声呐波纹
             d.set_color(col, a_mult);
             d.rt->DrawEllipse(D2D1::Ellipse({cx, cy}, r * 0.86f, r * 0.86f), d.brush, lw);
             d.rt->DrawEllipse(D2D1::Ellipse({cx, cy}, r * 0.48f, r * 0.48f), d.brush, lw * 0.85f);
             d.rt->FillEllipse(D2D1::Ellipse({cx, cy}, r * 0.18f, r * 0.18f), d.brush);
             break;
         }
-        case 54: { // F2 分子外观重构：交错分子轨道 + 发光核心
+        case 74: { // F2 分子外观重构：交错分子轨道 + 发光核心
             d.set_color(col, a_mult);
             d.rt->DrawEllipse(D2D1::Ellipse({cx, cy}, r * 0.90f, r * 0.42f), d.brush, lw);
             d.rt->DrawEllipse(D2D1::Ellipse({cx, cy}, r * 0.42f, r * 0.90f), d.brush, lw);
@@ -1815,7 +1832,7 @@ void draw_protocol_icon(DrawCtx& d, std::uint8_t icon_id, float cx, float cy, fl
             d.rt->FillEllipse(D2D1::Ellipse({cx, cy - r * 0.84f}, r * 0.12f, r * 0.12f), d.brush);
             break;
         }
-        case 55: { // 黑墙协议越界：猩红裂隙菱门
+        case 75: { // 黑墙协议越界：猩红裂隙菱门
             const D2D1_POINT_2F dm[4]{
                 {cx, cy - r * 0.90f}, {cx + r * 0.84f, cy}, {cx, cy + r * 0.90f}, {cx - r * 0.84f, cy},
             };
@@ -1826,7 +1843,7 @@ void draw_protocol_icon(DrawCtx& d, std::uint8_t icon_id, float cx, float cy, fl
             d.rt->DrawLine({cx + r * 0.12f, cy + r * 0.12f}, {cx + r * 0.50f, cy - r * 0.44f}, d.brush, lw);
             break;
         }
-        case 44: case 56: { // Quickhack / 城市设施黑客：接入芯片 + 无线脉冲引脚
+        case 44: case 76: { // Quickhack / 城市设施黑客：接入芯片 + 无线脉冲引脚
             d.set_color(col, 0.18f * a_mult);
             d.rt->FillRectangle(D2D1::RectF(cx - r * 0.48f, cy - r * 0.48f, cx + r * 0.48f, cy + r * 0.48f), d.brush);
             d.set_color(col, a_mult);
@@ -1841,7 +1858,7 @@ void draw_protocol_icon(DrawCtx& d, std::uint8_t icon_id, float cx, float cy, fl
             }
             break;
         }
-        case 57: { // Smart-Link 智能自瞄：精密菱形弹道准星
+        case 77: { // Smart-Link 智能自瞄：精密菱形弹道准星
             const D2D1_POINT_2F dm[4]{
                 {cx, cy - r * 0.82f}, {cx + r * 0.82f, cy}, {cx, cy + r * 0.82f}, {cx - r * 0.82f, cy},
             };
@@ -1852,7 +1869,7 @@ void draw_protocol_icon(DrawCtx& d, std::uint8_t icon_id, float cx, float cy, fl
             d.rt->FillEllipse(D2D1::Ellipse({cx, cy}, r * 0.20f, r * 0.20f), d.brush);
             break;
         }
-        case 58: { // 空手接白刃：金色防御弧 + 偏转刃芒
+        case 78: { // 空手接白刃：金色防御弧 + 偏转刃芒
             d.draw_arc(cx, cy, r * 0.82f, -kPi * 0.85f, kPi * 0.70f, col, lw * 1.15f, a_mult, false);
             d.set_color(rgba(255, 240, 180), a_mult);
             d.rt->DrawLine({cx - r * 0.54f, cy + r * 0.52f}, {cx + r * 0.54f, cy - r * 0.52f}, d.brush, lw);
@@ -1860,7 +1877,7 @@ void draw_protocol_icon(DrawCtx& d, std::uint8_t icon_id, float cx, float cy, fl
             d.rt->DrawLine({cx + r * 0.56f, cy - r * 0.54f}, {cx + r * 0.52f, cy - r * 0.08f}, d.brush, lw);
             break;
         }
-        case 60: { // 告警三角
+        case 80: { // 告警三角
             const D2D1_POINT_2F tri[3]{{cx, cy - r * 0.85f}, {cx + r * 0.82f, cy + r * 0.72f}, {cx - r * 0.82f, cy + r * 0.72f}};
             draw_polygon(d, tri, 3, col, lw, 0.20f * a_mult, a_mult);
             d.set_color(col, a_mult);
@@ -1962,7 +1979,7 @@ void draw_hero_crest(DrawCtx& d, float cx, float cy, std::uint8_t icon_id, D2D1_
         }
         draw_polygon(d, star, 10, revoked ? rgba(158, 138, 98) : rgba(255, 223, 120), 0.6f * sc, a_mult, 0.0f);
         draw_polygon(d, star, 10, rgba(255, 255, 255), 0.55f * sc, 0.0f, 0.85f * a_mult);
-    } else if (icon_id == 54) {
+    } else if (icon_id == 74) {
         // F2 分子外观重构专属双环旋转徽章（翠绿/青蓝双椭圆分子轨道 + 发光粒子）
         const D2D1_MATRIX_3X2_F saved = D2D1::Matrix3x2F::Identity();
         d.rt->GetTransform(const_cast<D2D1_MATRIX_3X2_F*>(&saved));
@@ -1979,7 +1996,7 @@ void draw_hero_crest(DrawCtx& d, float cx, float cy, std::uint8_t icon_id, D2D1_
         d.rt->SetTransform(saved);
         d.set_color(rgba(255, 255, 255), 0.96f * a_mult);
         d.rt->FillEllipse(D2D1::Ellipse({cx, cy}, 3.6f * sc, 3.6f * sc), d.brush);
-    } else if (icon_id == 55) {
+    } else if (icon_id == 75) {
         // 黑墙协议越界专属猩红八角裂隙徽章（仅顶部横幅，游戏世界内零 2D 叠加）
         D2D1_POINT_2F oct[8]{};
         for (int i = 0; i < 8; ++i) {
@@ -1987,7 +2004,7 @@ void draw_hero_crest(DrawCtx& d, float cx, float cy, std::uint8_t icon_id, D2D1_
             oct[i] = {cx + std::cos(ang) * 14.8f * sc, cy + std::sin(ang) * 14.8f * sc};
         }
         draw_polygon(d, oct, 8, col, 1.55f * sc, 0.24f * a_mult, a_mult);
-        draw_protocol_icon(d, 55, cx, cy, 9.6f * sc, rgba(255, 228, 234), 0.98f * a_mult);
+        draw_protocol_icon(d, 75, cx, cy, 9.6f * sc, rgba(255, 228, 234), 0.98f * a_mult);
     } else if (icon_id == 0 || icon_id == 1 || icon_id == 3) {
         // 六角生物力场核心徽章
         D2D1_POINT_2F hex[6]{};
@@ -2347,7 +2364,7 @@ void draw_neural_os_rack(DrawCtx& d, const RenderFrame& f, const Palette& pal) n
     const float ra = clamp_f(f.mod_rack_alpha, 0.0f, 1.0f);
 
     int total_on = 0;
-    for (int bit = 0; bit < 45; ++bit) {
+    for (int bit = 0; bit < 57; ++bit) {
         if ((f.protocol_mask & (1ull << bit)) != 0) ++total_on;
     }
 
@@ -2393,9 +2410,9 @@ void draw_neural_os_rack(DrawCtx& d, const RenderFrame& f, const Palette& pal) n
         for (int b = 0; b < 5; ++b) {
             const auto& bus = buses[b];
             const float by = rack_y + (23.0f + static_cast<float>(b) * 16.0f) * d.s;
-            int on_bits[14]{};
+            int on_bits[20]{};
             int on_n = 0;
-            for (int bit = 0; bit < 45 && on_n < 14; ++bit) {
+            for (int bit = 0; bit < 57 && on_n < 20; ++bit) {
                 if (bus_of_protocol_bit(bit) == b && (f.protocol_mask & (1ull << bit)) != 0) {
                     on_bits[on_n++] = bit;
                 }
@@ -2448,7 +2465,7 @@ void draw_neural_os_rack(DrawCtx& d, const RenderFrame& f, const Palette& pal) n
         const float cell = std::floor((panel_w - pad_x * 2.0f - gap * static_cast<float>(cols - 1)) / static_cast<float>(cols));
         const float head_h = 21.0f * d.s;
         int idx = 0;
-        for (int bit = 0; bit < 45; ++bit) {
+        for (int bit = 0; bit < 57; ++bit) {
             if ((f.protocol_mask & (1ull << bit)) == 0) continue;
             const int c = idx % cols;
             const int r_idx = idx / cols;
@@ -3294,6 +3311,9 @@ void draw_world_scene(DrawCtx& d, const RenderFrame& f) noexcept {
         draw_reflex_parry_hud(d, f);
         draw_animated_reticle(d, f, pal);
     }
+    draw_v5_grapple_hud(d, f, pal);
+    draw_v5_superman_hud(d, f, pal);
+    draw_v5_tactical_hud(d, f, pal);
     draw_cctv_viewfinder(d, f);
 }
 
@@ -3477,6 +3497,7 @@ RECT compute_world_dynamic_bounds(const RenderFrame& f, float s) noexcept {
         const float pcx = core_x + core_w * 0.5f;
         expand_rect(box, pcx - 124.0f * s, 10.0f * s, pcx + 124.0f * s, 158.0f * s, 6.0f);
     }
+    expand_v5_ext_bounds(f, s, box);
 
     return clamp_rect(box, f.width, f.height);
 }
@@ -3981,7 +4002,9 @@ extern "C" int mandy_esp_hud_test_layered(
                 if (r > a + 1 || g > a + 1 || b > a + 1) { rc = -10; break; }
                 if (a == 0) ++transparent; else ++opaque_like;
             }
-            const bool fullscreen_tint = (frame1->sonar_time >= 0.0f || frame1->arsenal.scanner_anim > 0.01f);
+            const bool fullscreen_tint =
+                (frame1->sonar_time >= 0.0f || frame1->arsenal.scanner_anim > 0.01f ||
+                 frame1->v5_ext.sonic_boom_flash > 0);
             if (rc == 0 && (opaque_like < 200 || (!fullscreen_tint && transparent < 200))) rc = -11;
         }
 
@@ -4014,6 +4037,7 @@ extern "C" int mandy_esp_hud_test_layered(
                 frame2->arsenal.hack_detonate_rem <= 0.0f && frame2->arsenal.f2_sweep_age < 0.0f &&
                 frame2->v5.ar_active == 0 && frame2->v5.loot_count == 0 &&
                 frame2->v5.cctv_active == 0 && frame2->v5.jam_active == 0 &&
+                !has_v5_ext_active(*frame2) &&
                 (frame2->layer_flags & (kLayerWings | kLayerWorldBar | kLayerSysCore)) == 0) {
                 const auto* px = static_cast<const std::uint32_t*>(world.bits);
                 const std::size_t total = static_cast<std::size_t>(world.width) * world.height;

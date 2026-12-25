@@ -1228,6 +1228,10 @@ pub fn focused() -> bool {
     foreground_game().is_some()
 }
 
+pub(crate) fn is_menu_open() -> bool {
+    VISIBLE.load(Ordering::Acquire)
+}
+
 fn foreground_game() -> Option<HWND> {
     // SAFETY: 只读取前台窗口和所属进程。
     unsafe {

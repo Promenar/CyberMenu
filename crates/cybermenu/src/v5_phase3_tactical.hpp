@@ -1017,6 +1017,50 @@ inline bool should_trigger_prone_safety_standup(
     return false;
 }
 
+constexpr ULONGLONG kProneDuckHoldMs = 450ull;
+
+struct ProneHoldDetector {
+    ULONGLONG duck_since_ms;
+    bool wait_duck_release;
+
+    void reset() noexcept {
+        duck_since_ms = 0;
+        wait_duck_release = false;
+    }
+
+    void require_release() noexcept {
+        duck_since_ms = 0;
+        wait_duck_release = true;
+    }
+
+    // 并行响应 Rest 钩子（手柄/经典映射）与持续按住 INPUT_DUCK（TrueKeys 拆分 DYNAMIC_REST_SCENARIO 后的主路径）
+    bool step(bool rest_fired, bool duck_down, bool eligible, ULONGLONG now_ms) noexcept {
+        if (!duck_down) {
+            wait_duck_release = false;
+            duck_since_ms = 0;
+        }
+        if (!eligible) {
+            duck_since_ms = 0;
+            return false;
+        }
+        if (rest_fired) {
+            duck_since_ms = 0;
+            wait_duck_release = duck_down;
+            return true;
+        }
+        if (duck_down && !wait_duck_release) {
+            if (duck_since_ms == 0) {
+                duck_since_ms = now_ms;
+            } else if ((now_ms - duck_since_ms) >= kProneDuckHoldMs) {
+                duck_since_ms = 0;
+                wait_duck_release = true;
+                return true;
+            }
+        }
+        return false;
+    }
+};
+
 // --- 4D. TLOU2 八向定向移动状态机（纯原生句柄，零补丁） ---
 
 struct alignas(8) MotionGraphBoolHandle {
@@ -2045,8 +2089,12 @@ struct Phase3State {
     ProneJob prone_job;
     bool prone_speed_capped;
     bool prev_duck_down;
+    bool prev_raw_duck_down;
+    int learned_crouch_vk;
+    std::uint8_t key_age[256];
+    bool key_age_init;
     std::uint32_t prev_stance;
-    ULONGLONG prone_hold_duck_since;
+    ProneHoldDetector prone_hold;
 
     // 4. TLOU2 八向定向移动状态
     DirMoveMachine dir_move;
@@ -3928,8 +3976,46 @@ inline void start_prone_transition_p3(const char* dict, const char* clip, std::u
     g_p3.prone_job.since_ms = now_ms;
 }
 
+inline bool is_game_foreground_p3() noexcept {
+    DWORD owner = 0;
+    const HWND fg = GetForegroundWindow();
+    if (!fg) return false;
+    GetWindowThreadProcessId(fg, &owner);
+    return owner == GetCurrentProcessId();
+}
+
+inline void update_prone_raw_key_ages_p3() noexcept {
+    if (!g_p3.key_age_init) {
+        std::memset(g_p3.key_age, 255, sizeof(g_p3.key_age));
+        g_p3.key_age_init = true;
+    }
+    const bool in_front = is_game_foreground_p3();
+    for (int k = 1; k < 256; ++k) {
+        const bool down = in_front && ((GetAsyncKeyState(k) & 0x8000) != 0);
+        if (!down) g_p3.key_age[k] = 255u;
+        else if (g_p3.key_age[k] == 255u) g_p3.key_age[k] = 0u;
+        else if (g_p3.key_age[k] < 254u) ++g_p3.key_age[k];
+    }
+}
+
+inline void learn_prone_crouch_vk_p3() noexcept {
+    int best_vk = 0;
+    std::uint8_t best_age = 255u;
+    for (int k = 1; k < 256; ++k) {
+        if (k == VK_LBUTTON || k == VK_RBUTTON || k == VK_MBUTTON) continue;
+        // 跳过通用修饰聚合码，优先精确区分左右 Ctrl/Shift/Alt
+        if (k == VK_CONTROL || k == VK_SHIFT || k == VK_MENU) continue;
+        if (g_p3.key_age[k] <= 4u && g_p3.key_age[k] < best_age) {
+            best_vk = k;
+            best_age = g_p3.key_age[k];
+        }
+    }
+    if (best_vk != 0) g_p3.learned_crouch_vk = best_vk;
+}
+
 inline void trigger_prone_standup_p3(std::uintptr_t base, const PlayerToken& me, const GameRef& me_ref, bool to_standing, ULONGLONG now_ms) noexcept {
     g_p3.prone_active = false;
+    g_p3.prone_hold.require_release();
     if (g_p3.prone_hold_cave) g_p3.prone_hold_cave->on = 0;
     const char* dict = to_standing ? "gameplay@locomotion@male_generic@normal@prone@transition@prone_to_on_foot"
                                    : "gameplay@locomotion@male_generic@normal@prone@transition@prone_to_crouch";
@@ -3962,6 +4048,7 @@ inline void step_prone_restored_p3(
                 g_p3.prone_speed_capped = false;
             }
             g_p3.prone_job.active = false;
+            g_p3.prone_hold.reset();
             uninstall_prone_patches_p3(base);
         }
         return;
@@ -4067,29 +4154,30 @@ inline void step_prone_restored_p3(
         }
     }
 
-    // 控制输入检测：长按蹲伏趴下（优先捕获 Rest 钩子，回退 480ms 持续蹲伏检测）
+    // 控制输入检测：并行捕获 Rest 钩子与持续 450ms 的 INPUT_DUCK 长按（兼容 TrueKeys 将 Rest 拆到 Backspace 的默认布局）
+    update_prone_raw_key_ages_p3();
     const bool duck_down = ctrl_pressed_p3(base, kInputDuck);
-    const bool duck_tap = duck_down && !g_p3.prev_duck_down;
+    const bool game_duck_tap = duck_down && !g_p3.prev_duck_down;
     g_p3.prev_duck_down = duck_down;
-    bool hold_fired = false;
+    if (game_duck_tap && !g_p3.prone_active) {
+        learn_prone_crouch_vk_p3();
+    }
+    const bool raw_duck_down = (g_p3.learned_crouch_vk != 0) && (g_p3.key_age[g_p3.learned_crouch_vk] != 255u);
+    const bool raw_duck_tap = raw_duck_down && !g_p3.prev_raw_duck_down;
+    g_p3.prev_raw_duck_down = raw_duck_down;
+    const bool duck_tap = game_duck_tap || (g_p3.prone_active && raw_duck_tap);
+
+    bool rest_fired = false;
     if (g_p3.prone_rest_cave && g_p3.prone_rest_cave->held != 0) {
         g_p3.prone_rest_cave->held = 0;
-        hold_fired = true;
-    } else if (!g_p3.prone_rest_hooked) {
-        if (duck_down && !g_p3.prone_active && can_prone) {
-            if (g_p3.prone_hold_duck_since == 0) g_p3.prone_hold_duck_since = now_ms;
-            else if ((now_ms - g_p3.prone_hold_duck_since) >= 480) {
-                hold_fired = true;
-                g_p3.prone_hold_duck_since = 0;
-            }
-        } else {
-            g_p3.prone_hold_duck_since = 0;
-        }
+        rest_fired = true;
     }
+    const bool eligible_for_prone = !g_p3.prone_active && !g_p3.prone_job.active && can_prone;
+    const bool hold_fired = g_p3.prone_hold.step(rest_fired, duck_down, eligible_for_prone, now_ms);
 
-    if (hold_fired && !g_p3.prone_active && !g_p3.prone_job.active && can_prone) {
+    if (hold_fired) {
         g_p3.prone_active = true;
-        const bool from_crouch = (g_p3.prev_stance == 1u);
+        const bool from_crouch = (cur_stance == 1u || g_p3.prev_stance == 1u);
         const char* dict = from_crouch
             ? "gameplay@locomotion@male_generic@normal@prone@transition@crouch_to_prone"
             : "gameplay@locomotion@male_generic@normal@prone@transition@on_foot_to_prone";
@@ -4640,12 +4728,38 @@ extern "C" int mandy_v5_p3_test() noexcept {
     compute_gun_execute_ray({0.1f, 0.2f, 1.5f}, {0.0f, 0.5f, 1.6f}, {0.0f, 1.0f, 0.0f}, g_from, g_to, g_dir);
     if (std::fabs(vec3_len(vec3_sub(g_to, g_from)) - 1.05f) > 1e-3f) return __LINE__;
 
-    // 4. Prone Restored 安全起身守卫验证（狙击高倍镜 FOV < 28° 或第一人称 view_mode == 2）
+    // 4. Prone Restored 安全起身守卫与长按下蹲触发器验证（含 TrueKeys 拆分 Rest 时的并行长按回归）
     if (should_trigger_prone_safety_standup(false, true, kCamViewModeFirstPerson, 15.0f)) return __LINE__;
     if (should_trigger_prone_safety_standup(true, false, kCamViewModeFirstPerson, 15.0f)) return __LINE__;
     if (should_trigger_prone_safety_standup(true, true, 0u, 50.0f)) return __LINE__;
     if (!should_trigger_prone_safety_standup(true, true, 0u, 18.5f)) return __LINE__;
     if (!should_trigger_prone_safety_standup(true, true, kCamViewModeFirstPerson, 55.0f)) return __LINE__;
+    {
+        ProneHoldDetector ph{};
+        // 持续按住 INPUT_DUCK 满 450ms 时即使 rest_fired == false 也必须触发（TrueKeys 回归）
+        if (ph.step(false, true, true, 1000)) return __LINE__;
+        if (ph.step(false, true, true, 1449)) return __LINE__;
+        if (!ph.step(false, true, true, 1450)) return __LINE__;
+        // 未松开前不得重复触发
+        if (ph.step(false, true, true, 2500)) return __LINE__;
+        // 松开后重新计时
+        if (ph.step(false, false, true, 2600)) return __LINE__;
+        if (ph.step(false, true, true, 2700)) return __LINE__;
+        if (!ph.step(false, true, true, 3150)) return __LINE__;
+        // Rest 钩子命中时立即触发且要求松手防重入
+        ph.reset();
+        if (!ph.step(true, true, true, 4000)) return __LINE__;
+        if (ph.step(false, true, true, 4800)) return __LINE__;
+        // 起身后 require_release 阻止按住下蹲立刻再趴下
+        ph.require_release();
+        if (ph.step(false, true, true, 5500)) return __LINE__;
+        if (ph.step(false, false, true, 5600)) return __LINE__;
+        // 不可趴地时清零计时
+        if (ph.step(false, true, true, 6000)) return __LINE__;
+        if (ph.step(false, true, false, 6300)) return __LINE__;
+        if (ph.step(false, true, true, 6500)) return __LINE__;
+        if (!ph.step(false, true, true, 6950)) return __LINE__;
+    }
 
     // 5. TLOU2 八向定向移动开关与自动让位状态机
     DirMoveMachine dir{};

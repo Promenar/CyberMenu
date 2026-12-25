@@ -3787,8 +3787,8 @@ fn render_entry(state: &State, label: String, entry: Entry) -> (Row, String) {
                     true,
                     menu.prefs.dir_movement,
                     menu.tr(
-                        "直连引擎原生 MotionGraph 参数实现八向平移、倒退与室内精准转身，零代码补丁。",
-                        "Binds native MotionGraph parameters for smooth 8-way strafing and indoor pivots with zero code patches.",
+                        "实现八向平移、倒退与室内精准转身。仅男角色动作适配，女角色开启后会切为男角色横移步态。",
+                        "Enables smooth 8-way strafing and indoor pivots. Male character animations only; female characters use the male strafe gait.",
                     ),
                 ),
                 V5Op::EuphoriaHighfall => row(

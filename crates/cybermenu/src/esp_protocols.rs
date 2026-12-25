@@ -653,9 +653,9 @@ pub(crate) const PROTOCOLS: [ProtocolSpec; PROTOCOL_COUNT] = [
         name_zh: "全向八向战术侧步",
         name_en: "8-Way Strafe Locomotion",
         lore_on_zh: "八向侧步协议 · 运动图谱已锁定",
-        sub_on_zh: "启用全向平移、倒退与室内精准转身步态 · 零代码侵入",
+        sub_on_zh: "启用全向平移、倒退与精准转身步态 · 仅男角色动作适配",
         lore_on_en: "MOTION GRAPH // 8-WAY STRAFE",
-        sub_on_en: "Omnidirectional strafe & pivot locomotion engaged",
+        sub_on_en: "Omnidirectional strafe & pivot engaged · Male gait only",
     },
     ProtocolSpec {
         bus: BUS_BIO,
